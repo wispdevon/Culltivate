@@ -35,7 +35,7 @@ pub enum Color {
 }
 
 impl Color {
-    fn label(self) -> Option<&'static str> {
+    pub(crate) fn label(self) -> Option<&'static str> {
         Some(match self {
             Color::None => return None,
             Color::Red => "Red",

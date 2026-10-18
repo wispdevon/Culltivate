@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Ship imported Immicull albums back to Immich: synchronize color labels as
+  namespaced tags and translate saved XMP crops through Immich's nondestructive
+  editing API. Apply changes through the authenticated browser, preserve
+  independent Immich edits, and report unsupported straightening or rotation.
+
 ## 0.7.1.1 — Smooth-scrolling hotfix
 
 Internal package version: `0.7.1+1`; release tag: `v0.7.1.1`.

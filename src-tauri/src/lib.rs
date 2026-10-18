@@ -17,6 +17,7 @@ pub mod faces;
 pub mod framing;
 pub mod graphics;
 pub mod ingest;
+pub mod immich;
 pub mod multicard;
 pub mod pool;
 pub mod preview;
@@ -184,6 +185,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            immich::immich_origin,
+            immich::immich_ship,
             ai::acceleration::ai_acceleration_info,
             graphics::graphics_info,
             commands::app_info,

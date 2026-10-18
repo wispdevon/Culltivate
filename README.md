@@ -23,6 +23,22 @@ the original application, not this fork's additions.
 [Workspace screenshot](docs/images/screenshot.jpg) ·
 [Annotated overview](docs/images/screenshot-annotated.png)
 
+### Ship back to Immich
+
+Albums received through Immicull's local bridge include an Immich asset mapping.
+For these albums, **Ship → Sync to Immich** sends the chosen photos' saved XMP
+color labels and crops back. Pending sidecars are saved before Ship reads them;
+RAW/JPEG pairs include both mapped assets. Immich opens in your browser to apply
+changes and show per-photo results. The bridge must be running and trust your
+Immich origin; no Immich credentials are stored in Culltivate.
+
+Colors become `Culltivate/Red` (and the other four color names) tags. Crops use
+Immich's nondestructive edits. Straightening and additional orientation changes
+cannot be represented by this integration yet and are reported without changing
+the Immich crop. Existing independent Immich edits are preserved. Ratings, flags,
+and trash are not synced by this action. Normal folders retain the existing Ship
+workflow; turn off **Sync to Immich** to copy/move an imported album locally.
+
 ## What's new in 0.7.1.1 — Smooth-scrolling hotfix
 
 - Fix blank filmstrip thumbnails after reference comparison by handling each

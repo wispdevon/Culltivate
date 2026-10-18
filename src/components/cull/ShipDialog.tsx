@@ -16,6 +16,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Switch } from "@/components/ui/switch";
 import { TailText } from "@/components/ui/tail-text";
 import { api, type EditingApp, type Shipped } from "@/lib/api";
+import { immichOrigin, shipToImmich } from "@/lib/immich";
 import { load, save } from "@/lib/prefs";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -134,6 +135,9 @@ function Ship() {
   const order = useStore((s) => s.order);
   const selected = useStore((s) => s.selected);
   const current = useStore((s) => s.current);
+  const folder = useStore((s) => s.session?.folder);
+  const [origin, setOrigin] = useState<string | null>(null);
+  const [syncImmich, setSyncImmich] = useState(false);
   const close = () => useStore.getState().set("shipOpen", false);
 
   const [settings, setSettings] = useState<Settings>(() => ({ ...DEFAULTS, ...load<Partial<Settings>>("ship", {}) }));
@@ -147,6 +151,14 @@ function Ship() {
   const [skipNotice, setSkipNotice] = useState<string | null>(null);
   /** Set while a ship waits to be told what to do about duplicates. Nothing has been written at that point. */
   const [duplicates, setDuplicates] = useState<{ images: Photo[]; count: number } | null>(null);
+
+  useEffect(() => {
+    let stale = false;
+    if (folder) void immichOrigin(folder).then((value) => {
+      if (!stale) { setOrigin(value); setSyncImmich(value !== null); }
+    }).catch(() => { if (!stale) setOrigin(null); });
+    return () => { stale = true; };
+  }, [folder]);
 
   // Saved as it changes, not on close, so quitting with Ship open keeps the choices.
   const change = (patch: Partial<Settings>) =>
@@ -210,6 +222,8 @@ function Ship() {
   const blocked =
     images.length === 0
       ? "No images match current selection"
+      : syncImmich && origin
+        ? null
       : !settings.openInApp && !settings.moveOrCopy
         ? "Turn on something for Ship to do"
         : settings.moveOrCopy && !settings.destination
@@ -233,6 +247,17 @@ function Ship() {
    */
   const ship = async () => {
     if (blocked || shipping) return;
+    if (syncImmich && folder && origin) {
+      setShipping(true);
+      setError(null);
+      try {
+        await shipToImmich(folder, images.flatMap((photo) => [photo.path, photo.display]));
+        close();
+        useStore.getState().set("notice", { title: "Sync sent to Immich", body: "Immich opened in your browser to apply color tags and saved crops. Check that page for results. Original files stay unchanged." });
+      } catch (error) { setError(String(error)); }
+      finally { setShipping(false); }
+      return;
+    }
     if (transferring) {
       const taken = await api.shipConflicts(images.map(files), settings.destination!).catch(() => 0);
       if (taken > 0) return setDuplicates({ images, count: taken });
@@ -380,6 +405,11 @@ function Ship() {
 
         {/* What to do with them. */}
         <section className="min-w-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto p-5">
+          {origin && <Action title="Sync to Immich" on={syncImmich} onChange={setSyncImmich}>
+            <p className="text-xs leading-relaxed text-muted-foreground">Send the selected photos’ color labels as tags and translate saved XMP crops. Immich opens in your browser to apply changes.</p>
+            <p className="break-all text-xs text-muted-foreground">{origin}</p>
+          </Action>}
+          {!syncImmich && <>
           <Action title="Open in editing program" on={settings.openInApp} onChange={(on) => change({ openInApp: on })}>
             <Choice label={editor?.name ?? "Choose a program"}>
               {apps.map((app) => (
@@ -415,6 +445,7 @@ function Ship() {
               </button>
             </div>
           </Action>
+          </>}
         </section>
       </div>
 
@@ -513,7 +544,7 @@ function Action({ title, on, onChange, children }: { title: string; on: boolean;
     <div className="rounded-lg bg-white/[0.04] p-3.5">
       <div className="flex items-center">
         <span className={cn("flex-1 text-[13px] font-medium", on ? "text-white" : "text-[#8c8c8c]")}>{title}</span>
-        <Switch checked={on} onCheckedChange={onChange} />
+        <Switch aria-label={title} checked={on} onCheckedChange={onChange} />
       </div>
       {on && <div className="mt-3 space-y-2">{children}</div>}
     </div>
