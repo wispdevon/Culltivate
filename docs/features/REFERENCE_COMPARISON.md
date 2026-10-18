@@ -57,7 +57,7 @@ context. Wheel deltas and smooth/inertial scrolling behavior are unchanged.
 For a native check, start a debug app with a local inspector endpoint:
 
 ```sh
-WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9223 npm run desktop
+WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9223 npm run tauri dev
 ```
 
 Open a folder with faces, show the face panel, and use a high-resolution wheel
