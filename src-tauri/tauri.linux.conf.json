@@ -1,5 +1,12 @@
 {
   "build": {
     "features": ["turbo"]
+  },
+  "bundle": {
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    }
   }
 }
