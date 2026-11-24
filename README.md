@@ -1,5 +1,7 @@
 <a id="readme-top"></a>
 
+<img src="docs/images/logo.png" alt="" width="72" height="72">
+
 # Culltivate
 
 Private, fast photo culling for photographers.
@@ -16,16 +18,17 @@ frames, and saves ratings and crops in formats photo editors can read.
 Photo analysis stays on your computer. The optional MobileCLIP model is
 downloaded only when you request it; photos are never uploaded.
 
-This repository is Wisp's fork of [OpenCull by NatePhotos](https://github.com/NatePhotos/OpenCull).
-The combined development version is on `dev`; the upstream releases contain
-the original application, not this fork's additions.
+![Culltivate workspace showing event photos, grouped scenes, face analysis and EXIF](docs/images/screenshot.jpg)
 
-Culltivate keeps the existing application ID and storage paths so preferences,
-saved reviews, and caches carry over from installations that used the OpenCull
-name.
+<details>
+<summary>Annotated workspace tour</summary>
 
-[Workspace screenshot](docs/images/screenshot.jpg) ·
-[Annotated overview](docs/images/screenshot-annotated.png)
+![Workspace screenshot with callouts identifying the main culling controls](docs/images/screenshot-annotated.png)
+
+</details>
+
+Culltivate is Wisp’s fork of [OpenCull by NatePhotos](https://github.com/NatePhotos/OpenCull).
+Preferences, saved reviews and caches carry over from earlier OpenCull installations.
 
 ## What's new in 0.8.0 — Auto-label and Immich sync
 
@@ -49,42 +52,7 @@ the Immich crop. Existing independent Immich edits are preserved. Ratings, flags
 and trash are not synced by this action. Normal folders retain the existing Ship
 workflow; turn off **Sync to Immich** to copy/move an imported album locally.
 
-### Previous release 0.7.1.1 — Smooth-scrolling hotfix
-
-- Fix blank filmstrip thumbnails after reference comparison by handling each
-  wheel event once. High-resolution smooth scrolling retains fractional input.
-- Reduce image tile corruption on Linux/NVIDIA by painting tiles on the CPU
-  while keeping GPU compositing enabled. Some residual artifacting has been
-  reported; this release does not claim to eliminate it entirely.
-- Keep linked comparison zoom, ratings, keyboard navigation and source files
-  unchanged. See the [changelog](CHANGELOG.md).
-
-Release tag: `v0.7.1.1`. The internal package version is `0.7.1+1` to meet
-Rust/Tauri semantic-version requirements. The release provides Linux x86_64
-installers; macOS and Windows were not tested for this hotfix.
-
-### Reference comparison from 0.7.1
-
-- Press **Shift+R** or use the toolbar comparison button to pin a reference
-  beside the current photo, then browse and mark candidates normally.
-- Zoom and pan in either pane move both photos together. Keyboard, face,
-  wheel/pinch and box zoom use the same linked view.
-- Choose **Use as reference** to pin a new candidate, or press **Escape** to
-  return to the previous workspace. See the [comparison guide](docs/features/REFERENCE_COMPARISON.md).
-
-### Performance features from 0.7.0
-
-- **Settings → Performance** measures photo workflows, identifies slow stages,
-  and explains average scores, sample counts, failures and potential fixes.
-- Supported NVIDIA/CUDA systems benchmark GPU inference and show the GPU model,
-  with accurate CPU fallback reporting. Photos stay local; report submission is
-  optional and requires approval.
-- Fixed system and GPU specification ratings use a documented hardware-only
-  formula and bundled manufacturer specifications, independently of benchmark timings.
-  See the [public speeds database](benchmarks/README.md) for hardware, run counts
-  and how to contribute reviewed results.
-- Faster portrait rotation, simpler panel sizing, and a clearer Layout settings
-  page. See the [changelog](CHANGELOG.md) and [benchmark guide](docs/features/PERFORMANCE.md).
+For earlier releases, see the [changelog](CHANGELOG.md).
 
 ## Try this fork
 
@@ -101,7 +69,7 @@ installers; macOS and Windows were not tested for this hotfix.
 Clone this fork and start the desktop app:
 
 ```sh
-git clone https://github.com/wispdevon/Culltivate.git
+git clone --branch dev https://github.com/wispdevon/Culltivate.git
 cd Culltivate
 nvm install
 nvm use
@@ -155,6 +123,9 @@ See [CUDA setup](docs/CUDA-TRIAL.md) and [benchmarks](docs/CUDA-BENCHMARK.md).
 <details>
 <summary>Culling and sessions</summary>
 
+- Press **Shift+R** to pin a reference beside the current frame. Zoom and pan
+  both photos together while you browse and rate candidates. See the
+  [comparison guide](docs/features/REFERENCE_COMPARISON.md).
 - Review folders or memory cards before choosing which photos to copy.
 - Combine card sources and select individual card subfolders.
 - Compare RAW/JPEG pairs in filmstrip, grid or stack views.
@@ -200,36 +171,9 @@ See [CUDA setup](docs/CUDA-TRIAL.md) and [benchmarks](docs/CUDA-BENCHMARK.md).
 
 </details>
 
+- [Performance benchmarks](docs/features/PERFORMANCE.md) — measure local workflows or compare results in the [public speeds database](benchmarks/README.md).
 - [Feature guides](docs/features/) — options and experimental limitations.
 - [How it works](docs/HOW-IT-WORKS.md) — previews, analysis and measured performance.
-
-## Fork changes maintained ahead of upstream
-
-This fork follows upstream OpenCull while maintaining its own changes on
-`dev`. Several earlier Culltivate additions have since landed upstream; these
-are the changes still specific to this fork:
-
-- **Reference comparison.** Pin a reference beside the current photo with
-  linked zoom and pan, then browse and mark candidates. See the
-  [comparison guide](docs/features/REFERENCE_COMPARISON.md).
-- **Culltivate identity.** This repository gives the fork its own name and
-  release identity while retaining OpenCull as its upstream base.
-- **Experimental face-finder choice.** Development builds let you choose
-  YuNet or YOLO26n in either AI rules mode. YOLO26n continues to use YuNet to
-  place eyes. See [How it works](docs/HOW-IT-WORKS.md).
-- **YOLO CUDA fallback.** On supported Linux NVIDIA builds, YOLO can run its
-  supported graph operations on CUDA and place unsupported operations on the
-  CPU. See the [CUDA guide](docs/CUDA-TRIAL.md).
-- **Motion-blur analysis.** An optional local check can lower streaked frames
-  in group rankings and, when enabled, mark unrated detections one star and
-  Reject. See [motion-blur details](docs/features/MOTION_BLUR.md).
-- **Performance log.** Settings → AI shows recent YuNet/YOLO analysis chunk
-  times, MobileCLIP grouping times, and full-size preview orientation times.
-  Entries are kept in memory for the current session, up to 500.
-- **Benchmarks and diagnostics.** [Settings → Performance](docs/features/PERFORMANCE.md)
-  measures isolated photo workflows, ranks costly stages, and suggests
-  investigations. Optional session recording and preview-approved webhook/ntfy
-  reports share aggregate diagnostics without uploading photos.
 
 ## Keyboard basics
 
@@ -250,28 +194,14 @@ are the changes still specific to this fork:
 | `R` | Crop and straighten |
 | `Shift+R` | Pin or close reference comparison |
 
-[Keyboard settings screenshot](docs/images/shortcuts.png)
+<img src="docs/images/shortcuts.png" alt="Keyboard settings showing configurable culling shortcuts" width="520">
 
 </details>
-
-## Built with
-
-[![Tauri][Tauri-badge]][Tauri-url]
-[![Rust][Rust-badge]][Rust-url]
-[![React][React-badge]][React-url]
-[![TypeScript][TypeScript-badge]][TypeScript-url]
-[![Tailwind CSS][Tailwind-badge]][Tailwind-url]
-[![ONNX Runtime][ONNX-badge]][ONNX-url]
-
-The optional Linux CUDA build also uses [NVIDIA CUDA][CUDA-url] and
-[cuDNN][cuDNN-url]. Third-party software and model licenses are listed in
-[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
 ## Development and checks
 
 For explicitly requested idea bundles and their prerequisites, see
-[Pulling complete ideas](docs/IDEA-BUNDLES.md). Earlier feature branch tips
-are preserved as [archive tags](docs/BRANCH_ARCHIVE.md).
+[Pulling complete ideas](docs/IDEA-BUNDLES.md).
 
 Run these from the repository root with the requirements above installed:
 
@@ -308,17 +238,3 @@ this fork, use [wispdevon/Culltivate issues][issues-url].
 <p align="right"><a href="#readme-top">Back to top</a></p>
 
 [issues-url]: https://github.com/wispdevon/Culltivate/issues
-[Tauri-badge]: https://img.shields.io/badge/Tauri-24C8D8?style=for-the-badge&logo=tauri&logoColor=white
-[Tauri-url]: https://tauri.app
-[Rust-badge]: https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white
-[Rust-url]: https://www.rust-lang.org
-[React-badge]: https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB
-[React-url]: https://react.dev
-[TypeScript-badge]: https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white
-[TypeScript-url]: https://www.typescriptlang.org
-[Tailwind-badge]: https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white
-[Tailwind-url]: https://tailwindcss.com
-[ONNX-badge]: https://img.shields.io/badge/ONNX_Runtime-005CED?style=for-the-badge&logo=onnx&logoColor=white
-[ONNX-url]: https://onnxruntime.ai
-[CUDA-url]: https://developer.nvidia.com/cuda-toolkit
-[cuDNN-url]: https://developer.nvidia.com/cudnn
