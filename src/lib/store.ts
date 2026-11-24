@@ -14,7 +14,8 @@ import { saveReview } from "./review-api";
 import { holdPreferences, load, save, snapshotPreferences } from "./prefs";
 import { shouldShowOverview } from "./onboarding";
 import { openingView, validViewMode } from "./view-preferences";
-import type { AiFace, AiResult, Color, Compared, FileKinds, Flag, FlagFilter, Framing, Marks, MetaEvent, Photo, Rank, SortKey, ViewMode } from "./types";
+import { aroundFor, colourable, foreignColours, framesFor, ownedAfter } from "./autocull";
+import type { AiFace, AiResult, Color, Compared, FileKinds, Flag, FlagFilter, Framing, Judgement, Marks, MetaEvent, Photo, Rank, ShootKind, SortKey, ViewMode } from "./types";
 
 interface Session {
   id: number;
@@ -48,6 +49,8 @@ interface State {
   review: ReviewSession | null;
   reviewFinishOpen: boolean;
   reviewCopying: boolean;
+  /** How many copies of photos are running: while any is, the folder cannot change. */
+  copies: number;
   /** The folder is still being listed. */
   loading: boolean;
   /** How much of the folder's ratings and EXIF has been read, 0–1. */
@@ -90,7 +93,9 @@ interface State {
   experimentalNativeFilmstrip: boolean;
   experimentalSmoothZoom: boolean;
   experimentalTransitions: boolean;
-  experimentalHideFilmstripOnCrop: boolean;
+  hideFilmstripOnCrop: boolean;
+  /** The AI bar beside the AI button: Advanced, shoot type, Show why and Auto-label. */
+  showAiBar: boolean;
   filmstripHeight: number;
   sceneStripHeight: number;
   /** The strip's edge is being dragged, and its height is changing every frame. */
@@ -180,6 +185,25 @@ interface State {
   aiMotionBlur: boolean;
   autoRateMotionBlur: boolean;
   motionRatingSkipped: Set<number>;
+  /** The open folder's type of shoot. */
+  autoCullKind: ShootKind;
+  /** The type last chosen, offered to the next folder that has none. */
+  autoCullLastKind: ShootKind;
+  /** How many colours OpenCull did not set are waiting on a yes or no before auto-cull may replace them. */
+  autocullAsk: number | null;
+  autocullBusy: "colouring" | "clearing" | null;
+  /** How many burst comparisons are still being worked out; auto-cull waits for none. */
+  comparing: number;
+  /** The new judging's verdict on each photo, by index, while Advanced AI is on. */
+  judged: (Judgement | undefined)[];
+  /** How many requests for verdicts are on their way; auto-cull waits for none. */
+  judging: number;
+  /** Raised whenever earlier verdicts stop counting: another type, network or grouping. */
+  judgeRevision: number;
+  /** Why the latest request for verdicts failed, while it still counts; auto-cull will not colour until it is asked again. */
+  judgeError: string | null;
+  /** Show, in the info panel, why the AI placed each photo where it did. */
+  showWhy: boolean;
   /** Show faces judged to be background in the face panel, dimmed. */
   showBackgroundFaces: boolean;
   /** Analysis stands aside whenever a photo is being moved to. */
@@ -208,6 +232,8 @@ interface State {
   notice: { title: string; body: string } | null;
   /** Photos waiting on a yes or no before they go to the trash. */
   trashPending: number[] | null;
+  /** Photos being moved to the trash: how many are done so far, of how many. */
+  trashProgress: { done: number; total: number } | null;
   zoom: ZoomCommand;
 
   recents: string[];
@@ -220,6 +246,8 @@ interface Actions {
   openFolder(path: string, review?: ReviewSession): Promise<void>;
   closeFolder(): void;
   reloadForSubfolders(): void;
+  /** Runs a copy of photos, counted in `copies` while it runs. */
+  whileCopying<T>(work: () => Promise<T>): Promise<T>;
 
   select(index: number, mods: { meta: boolean; shift: boolean }): void;
   selectAll(): void;
@@ -234,6 +262,14 @@ interface Actions {
   setRating(rating: number, targets?: number[]): void;
   setFlag(flag: Flag, targets?: number[]): void;
   setColor(color: Color, targets?: number[]): void;
+  /** Colours the open folder's analysed photos. Asks first about colours it did not set. */
+  runAutoCull(replaceForeign?: boolean): Promise<void>;
+  /** Sets the open folder's type of shoot, remembers it, and keeps it as the next folder's starting choice. */
+  setAutoCullKind(kind: ShootKind): Promise<void>;
+  /** Takes off the colours auto-cull set in the open folder. */
+  clearAutoCull(): Promise<void>;
+  /** Asks again for every verdict, as after a change of type or of what has been learned. */
+  rejudge(): void;
   clearRatingAndColor(targets?: number[]): void;
   /** Crops or turns one photo. */
   setFraming(index: number, framing: Framing): void;
@@ -257,7 +293,7 @@ interface Actions {
   setSort(key: SortKey, ascending: boolean): void;
 
   set<K extends keyof State>(key: K, value: State[K]): void;
-  toggle(key: "showExif" | "showFilmstrip" | "showInfo" | "showRatingBar" | "showFilterBar" | "showFaces"): void;
+  toggle(key: "showExif" | "showFilmstrip" | "showInfo" | "showRatingBar" | "showFilterBar" | "showAiBar" | "showFaces"): void;
   /** Compares every analysed photo afresh, after a change to what counts as a group. */
   regroup(): void;
   /** Takes in a batch of analysed photos, and compares the frames of any pose they complete. */
@@ -379,9 +415,27 @@ export function problemOf(result: AiResult | undefined, compared?: Compared, mot
   return null;
 }
 
+/**
+ * What a thumbnail's strip shows. With a verdict from the new judging: its
+ * place, and red with the reason for a reject. Without one: the burst
+ * comparison's rank, and red for shut eyes. Null when there is nothing to show.
+ */
+export function rankBar(verdict: Judgement | undefined, compareRank: Rank | undefined, problem: Problem | null): { rank: Rank | undefined; reject: boolean; title: string } | null {
+  const named = (rank: Rank) => (rank.rank === 1 ? `Best of these ${rank.count}` : `Rank ${rank.rank} of ${rank.count}`);
+  if (verdict) {
+    const rank = verdict.place !== null && verdict.count !== null ? { rank: verdict.place, count: verdict.count } : undefined;
+    if (problem === "motionBlur") return { rank, reject: true, title: PROBLEM_LABEL.motionBlur };
+    if (!rank && !verdict.reject) return null;
+    return { rank, reject: verdict.reject, title: verdict.reject ? verdict.why : named(rank!) };
+  }
+  const reject = problem === "eyesClosed" || problem === "motionBlur";
+  if (!compareRank && !reject) return null;
+  return { rank: compareRank, reject, title: problem ? PROBLEM_LABEL[problem] : named(compareRank!) };
+}
+
 /** Whether marking a photo should move on to the next one. */
 /** Presentation only: leave the saved filmstrip preference untouched while cropping. */
-export const filmstripVisible = (s: Pick<State, "showFilmstrip" | "cropOpen" | "experimentalHideFilmstripOnCrop">) => s.showFilmstrip && !(s.cropOpen && s.experimentalHideFilmstripOnCrop);
+export const filmstripVisible = (s: Pick<State, "showFilmstrip" | "cropOpen" | "hideFilmstripOnCrop">) => s.showFilmstrip && !(s.cropOpen && s.hideFilmstripOnCrop);
 
 export const speedCulling = (s: Pick<State, "speedCull" | "speedCullAlways">) => s.speedCull || s.speedCullAlways;
 
@@ -404,7 +458,8 @@ const PERSISTED = [
   "experimentalNativeFilmstrip",
   "experimentalSmoothZoom",
   "experimentalTransitions",
-  "experimentalHideFilmstripOnCrop",
+  "hideFilmstripOnCrop",
+  "showAiBar",
   "filmstripHeight",
   "sceneStripHeight",
   "includeSubfolders",
@@ -428,6 +483,8 @@ const PERSISTED = [
   "experimentalAiFinder",
   "aiMotionBlur",
   "autoRateMotionBlur",
+  "showWhy",
+  "autoCullLastKind",
   "showBackgroundFaces",
   "aiPause",
   "smartGroups",
@@ -501,6 +558,25 @@ function sorted(photos: Photo[], key: SortKey, ascending: boolean): number[] {
     const tb = time(b);
     return ta === tb ? a - b : (ta < tb ? -1 : 1) * dir;
   });
+}
+
+/** The folder whose type of shoot was chosen since it opened: that choice stands, even before it is saved. */
+let kindChosenFor: string | null = null;
+
+/** Shows the folder's saved type of shoot once it is read, unless one was chosen meanwhile. */
+function lookUpFolderKind(folder: string) {
+  const asked = useStore.getState().autoCullKind;
+  api.autocullKind(folder).then(
+    (kind) => {
+      const s = useStore.getState();
+      if (kind && s.session?.folder === folder && kindChosenFor !== folder && s.autoCullKind === asked) {
+        const changed = kind !== s.autoCullKind;
+        useStore.setState({ autoCullKind: kind });
+        if (changed) useStore.getState().rejudge();
+      }
+    },
+    () => {},
+  );
 }
 
 export const useStore = create<Store>((set, get) => {
@@ -635,11 +711,28 @@ export const useStore = create<Store>((set, get) => {
     const going = indices.filter((i) => !trashing.has(i));
     if (going.length === 0) return;
     going.forEach((i) => trashing.add(i));
+    // Counted across every batch still going, so two presses show as one job.
+    const add = (done: number, total: number) => {
+      const was = get().trashProgress ?? { done: 0, total: 0 };
+      const next = { done: was.done + done, total: was.total + total };
+      set({ trashProgress: next.done >= next.total ? null : next });
+    };
+    add(0, going.length);
+    let counted = 0;
     try {
-      const failed = new Set(await api.moveToTrash(going.map((i) => ({ path: s.photos[i].path, display: s.photos[i].display }))));
+      const failed = new Set(
+        await api.moveToTrash(
+          going.map((i) => ({ path: s.photos[i].path, display: s.photos[i].display })),
+          (done) => {
+            add(done - counted, 0);
+            counted = done;
+          },
+        ),
+      );
       // The folder may have been closed, or another opened, while this ran.
       if (get().session?.id === session) get().forget(going.filter((i) => !failed.has(s.photos[i].path)).map((i) => s.photos[i].path));
     } finally {
+      add(going.length - counted, 0);
       going.forEach((i) => trashing.delete(i));
     }
   }
@@ -684,27 +777,41 @@ export const useStore = create<Store>((set, get) => {
    * the scan reaches the rest would have the photographer picking "the
    * best" of three frames out of seven.
    */
-  function compareRuns(touched: number[]) {
-    const { photos, ai, session, smartGroups, groupingRevision, aiMobileClipGrouping, aiEnabled, mobileClipGrouping } = get();
-    const mobileClip = aiMobileClipGrouping && aiEnabled;
-    if (!session || get().metaProgress < 1) return;
+  /** The open folder's runs of two or more, worked out once, and which run each photo is in. */
+  function currentRuns(): { list: number[][]; of: Map<number, number> } | null {
+    const { photos, session } = get();
+    if (!session) return null;
     if (runs?.session !== session.id) {
       const list = runsOf(photos).filter((run) => run.length >= 2);
       const of = new Map<number, number>();
       list.forEach((run, at) => run.forEach((index) => of.set(index, at)));
       runs = { session: session.id, list, of };
     }
-    const { list, of } = runs;
+    return runs;
+  }
+
+  function compareRuns(touched: number[]) {
+    const { photos, ai, session, smartGroups, groupingRevision, aiMobileClipGrouping, mobileClipGrouping, aiEnabled, aiAdvanced } = get();
+    if (!session || get().metaProgress < 1) return;
+    const visualGrouping = aiMobileClipGrouping && aiEnabled;
+    const found = currentRuns();
+    if (!found) return;
+    const { list, of } = found;
+    // A photo with no run is compared with nothing, so it can be judged as soon as it is analysed.
+    judge(touched.filter((i) => of.get(i) === undefined && ai[i] !== undefined));
     const ready = [...new Set(touched.map((i) => of.get(i)).filter((at) => at !== undefined))].map((at) => list[at]).filter((run) => run.every((i) => ai[i] !== undefined));
     if (ready.length === 0) return;
-    if (mobileClip) set((s) => ({ aiGroupingBusy: s.aiGroupingBusy + 1 }));
-    const live = () => { const s = get(); return s.session?.id === session!.id && s.groupingRevision === groupingRevision && s.aiMobileClipGrouping === aiMobileClipGrouping && s.mobileClipGrouping === mobileClipGrouping && s.aiEnabled === aiEnabled && s.smartGroups === smartGroups; };
+    set((s) => ({ comparing: s.comparing + 1, aiGroupingBusy: s.aiGroupingBusy + Number(visualGrouping) }));
     void api
-      .aiCompare(ready.map((run) => run.map((i) => ({ ...ai[i]!, index: i, time: photos[i].captureMs, burst: photos[i].group, upright: uprightOf(photos[i]) }))), smartGroups, { session: session.id, revision: groupingRevision, mobileClip, mobileClipGrouping })
+      .aiCompare(
+        ready.map((run) => run.map((i) => ({ ...ai[i]!, index: i, time: photos[i].captureMs, burst: photos[i].group, upright: uprightOf(photos[i]) }))),
+        smartGroups,
+        { session: session.id, revision: groupingRevision, mobileClip: visualGrouping, mobileClipGrouping, advanced: aiAdvanced },
+      )
       .then((marked) => {
         const now = get();
-        // A folder since closed, or the setting changed while this was asked.
-        if (!live()) return;
+        // A folder or grouping choice changed while this was asked.
+        if (now.session?.id !== session.id || now.groupingRevision !== groupingRevision || now.smartGroups !== smartGroups || now.aiMobileClipGrouping !== aiMobileClipGrouping || now.mobileClipGrouping !== mobileClipGrouping || now.aiEnabled !== aiEnabled || now.aiAdvanced !== aiAdvanced) return;
         const compared = now.compared.slice();
         const ranks = now.ranks.slice();
         const poses = now.poses.slice();
@@ -726,9 +833,73 @@ export const useStore = create<Store>((set, get) => {
           });
         });
         set({ compared, ranks, poses, aiGroupingError: null });
+        judge(ready.flat());
       })
-      .catch((error: unknown) => { if (mobileClip && live()) set({ aiGroupingError: String(error) }); })
-      .finally(() => { if (mobileClip && live()) set((s) => ({ aiGroupingBusy: Math.max(0,s.aiGroupingBusy-1) })); });
+      .catch((error: unknown) => {
+        const now = get();
+        if (now.session?.id === session.id && now.groupingRevision === groupingRevision) set({ aiGroupingError: String(error) });
+      })
+      // Counted out whether it was wanted, unwanted or failed, so auto-cull is never left waiting.
+      .finally(() => set((s) => ({ comparing: s.comparing - 1, aiGroupingBusy: visualGrouping && s.session?.id === session.id && s.groupingRevision === groupingRevision ? Math.max(0, s.aiGroupingBusy - 1) : s.aiGroupingBusy })));
+  }
+
+  /**
+   * Asks for the new judging's verdict on these photos, told of the photos
+   * shot around them. Only with Advanced AI. A verdict that comes back for
+   * another folder, or after the type, the network or the grouping changed,
+   * is dropped; until one comes, the burst comparison's ranks stand.
+   */
+  function judge(indices: number[]) {
+    const s = get();
+    if (!s.session || !s.aiEnabled || !s.aiAdvanced || indices.length === 0) return;
+    const only = new Set(indices);
+    const frames = framesFor(s.photos, s.ai, s.compared, s.ranks, s.poses, only);
+    if (frames.length === 0) return;
+    const sessionId = s.session.id;
+    const revision = s.judgeRevision;
+    const around = aroundFor(s.order.map((i) => s.photos[i]), only);
+    set((now) => ({ judging: now.judging + 1 }));
+    void api
+      .autocullJudge(frames, around, s.aiMobileClipGrouping && s.aiEnabled, s.autoCullKind)
+      .then((verdicts) => {
+        const now = get();
+        if (now.session?.id !== sessionId || now.judgeRevision !== revision || !now.aiAdvanced) return;
+        // Only the photos asked about, not the whole folder: this runs on the interface's thread.
+        const at = new Map<string, number>();
+        for (const i of only) {
+          const p = now.photos[i];
+          if (p) at.set(p.display, i);
+        }
+        const judged = now.judged.slice();
+        for (const v of verdicts) {
+          const index = at.get(v.path);
+          if (index !== undefined) judged[index] = v;
+        }
+        set({ judged });
+      })
+      // The burst comparison's ranks stay on screen where judging fails, but
+      // auto-cull is told, so it never colours from verdicts missing or stale.
+      .catch((error: unknown) => {
+        const now = get();
+        if (now.session?.id === sessionId && now.judgeRevision === revision && now.aiAdvanced) set({ judgeError: String(error) });
+      })
+      // Counted out whether it was wanted or not, so auto-cull is never left waiting.
+      .finally(() => set((now) => ({ judging: now.judging - 1 })));
+  }
+
+  /** Every photo that can be judged now: analysed, and compared with its run if it has one. */
+  function judgeable(): number[] {
+    const found = currentRuns();
+    if (!found) return [];
+    const { ai, compared } = get();
+    return ai.flatMap((r, i) => (r !== undefined && (found.of.get(i) === undefined || compared[i] !== undefined) ? [i] : []));
+  }
+
+  /** While photos are being copied the folder stays put: says so, and answers true. */
+  function refusedWhileCopying(): boolean {
+    if (get().copies === 0) return false;
+    set({ notice: { title: "A copy is still running", body: "Wait for the photos to finish copying, or cancel the copy, before opening another folder." } });
+    return true;
   }
 
   function rememberPosition() {
@@ -744,6 +915,7 @@ export const useStore = create<Store>((set, get) => {
     review: null,
     reviewFinishOpen: false,
     reviewCopying: false,
+    copies: 0,
     loading: false,
     metaProgress: 0,
     openError: null,
@@ -772,9 +944,10 @@ export const useStore = create<Store>((set, get) => {
     showInfo: load("showInfo", false),
     showRatingBar: load("showRatingBar", true),
     showFilterBar: load("showFilterBar", false),
+    showAiBar: load("showAiBar", false),
     rankingPalette: validRankingPalette(load("rankingPalette", "classic")),
-    experimentalNativeFilmstrip: load<boolean>("experimentalNativeFilmstrip", false) === true,
-    experimentalHideFilmstripOnCrop: load("experimentalHideFilmstripOnCrop", false),
+    experimentalNativeFilmstrip: load<boolean>("experimentalNativeFilmstrip", load("nativeFilmstrip", false)) === true,
+    hideFilmstripOnCrop: load("hideFilmstripOnCrop", load("experimentalHideFilmstripOnCrop", false)),
     experimentalTransitions: load("experimentalTransitions", false),
     experimentalSmoothZoom: load<boolean>("experimentalSmoothZoom", false) === true,
     sceneStripHeight: load("sceneStripHeight", 116),
@@ -797,7 +970,7 @@ export const useStore = create<Store>((set, get) => {
     instantZoom: load("instantZoom", true),
     spaceZoomToFace: load("spaceZoomToFace", false),
     experimentalFaceOutlines: load("experimentalFaceOutlines", false),
-    experimentalFaceSpotlight: load("experimentalFaceSpotlight", false),
+    experimentalFaceSpotlight: load("experimentalFaceSpotlight", load("faceSpotlight", false)),
     rgbHistogram: load("rgbHistogram", true),
     cacheLimitGb: load("cacheLimitGb", 5),
     warmAhead: load("warmAhead", true),
@@ -826,6 +999,16 @@ export const useStore = create<Store>((set, get) => {
     aiMotionBlur: load("aiMotionBlur", false),
     autoRateMotionBlur: load("autoRateMotionBlur", true),
     motionRatingSkipped: new Set(),
+    autoCullKind: load<ShootKind>("autoCullLastKind", "events"),
+    autoCullLastKind: load<ShootKind>("autoCullLastKind", "events"),
+    autocullAsk: null,
+    autocullBusy: null,
+    comparing: 0,
+    judged: [],
+    judging: 0,
+    judgeRevision: 0,
+    judgeError: null,
+    showWhy: load("showWhy", false),
     showBackgroundFaces: load("showBackgroundFaces", false),
     aiPause: load("aiPause", true),
     showFaces: load("showFaces", true),
@@ -843,6 +1026,7 @@ export const useStore = create<Store>((set, get) => {
     ingestFrom: null,
     notice: null,
     trashPending: null,
+    trashProgress: null,
     zoom: { kind: "toggle", nonce: 0 },
     referenceIndex: null,
 
@@ -872,6 +1056,7 @@ export const useStore = create<Store>((set, get) => {
     },
 
     async openFolder(path, review) {
+      if (refusedWhileCopying()) return;
       const before = get();
       if (before.session) get().closeFolder();
 
@@ -961,6 +1146,9 @@ export const useStore = create<Store>((set, get) => {
         compared: [],
         ranks: [],
         poses: [],
+        judged: [],
+        judgeError: null,
+        autocullAsk: null,
         aiDone: 0,
         motionBlurFilter: false, motionRatingSkipped: new Set(),
         aiCached: 0, aiPending: null,
@@ -968,6 +1156,11 @@ export const useStore = create<Store>((set, get) => {
         faceZoom: null,
         hoveredFace: null,
       });
+      // The folder's type, if it has one; otherwise the one last chosen.
+      // Never the previous folder's.
+      kindChosenFor = null;
+      set({ autoCullKind: get().autoCullLastKind });
+      if (get().aiAdvanced) lookUpFolderKind(path);
       if (photos.length === 0) return;
 
       const sessionId = reply.session;
@@ -1013,11 +1206,20 @@ export const useStore = create<Store>((set, get) => {
 
     closeFolder() {
       const { session } = get();
-      if (!session) return;
+      if (!session || refusedWhileCopying()) return;
       rememberPosition();
       set({ groupingRevision: get().groupingRevision + 1 });
       if (session.id >= 0) void api.closeFolder(session.id);
-      set({ session: null, review: null, reviewFinishOpen: false, reviewCopying: false, loading: false, photos: [], order: [], view: [], current: -1, referenceIndex: null, selected: new Set(), trashPending: null, cropOpen: false, warmRemaining: 0, aiGroupingBusy: 0, aiGroupingError: null, ai: [], compared: [], ranks: [], poses: [], aiDone: 0, aiCached: 0, aiPending: null, aiRunning: false, faceZoom: null, hoveredFace: null });
+      set({ session: null, review: null, reviewFinishOpen: false, reviewCopying: false, loading: false, photos: [], order: [], view: [], current: -1, referenceIndex: null, selected: new Set(), trashPending: null, cropOpen: false, warmRemaining: 0, aiGroupingBusy: 0, aiGroupingError: null, ai: [], compared: [], ranks: [], poses: [], judged: [], judgeError: null, autocullAsk: null, aiDone: 0, aiCached: 0, aiPending: null, aiRunning: false, faceZoom: null, hoveredFace: null });
+    },
+
+    async whileCopying(work) {
+      set({ copies: get().copies + 1 });
+      try {
+        return await work();
+      } finally {
+        set({ copies: get().copies - 1 });
+      }
     },
 
     reloadForSubfolders() {
@@ -1122,6 +1324,96 @@ export const useStore = create<Store>((set, get) => {
       // photo: across several it would clear some and set others.
       const value: Color = list.length === 1 && s.photos[list[0]].color === color ? "none" : color;
       applyMarks(list.map((index) => ({ index, after: { ...marksOf(s.photos[index]), color: value } })));
+    },
+
+    async runAutoCull(replaceForeign) {
+      const s = get();
+      if (!s.session || !s.aiEnabled || !s.aiAdvanced || s.autocullBusy || s.aiRunning || s.comparing > 0 || s.judging > 0) return;
+      const folder = s.session.folder;
+      const sessionId = s.session.id;
+      set({ autocullBusy: "colouring" });
+      try {
+        // Colours only from a verdict on every photo that can be judged, asked
+        // under the current type. One still waiting on a comparison that may
+        // never come (it failed, or a photo in its run could not be analysed)
+        // is left uncoloured.
+        if (s.judgeError !== null) {
+          set({ notice: { title: "Auto-label did not finish", body: `Some photos couldn't be judged: ${s.judgeError}. OpenCull is trying again; press Auto-label once it's done.` } });
+          get().rejudge();
+          return;
+        }
+        if (judgeable().some((i) => s.judged[i] === undefined)) {
+          set({ notice: { title: "Auto-label did not finish", body: "Some photos haven't been judged yet. OpenCull is judging them now; press Auto-label once it's done." } });
+          get().rejudge();
+          return;
+        }
+        const revision = s.judgeRevision;
+        const owned = await api.autocullOwned(folder);
+        // Verdicts asked for again, or still coming, while that was read: they
+        // are no longer the ones checked above, so nothing is coloured.
+        const after = get();
+        if (after.session?.id !== sessionId || after.judgeRevision !== revision || after.judging > 0) return;
+        const foreign = foreignColours(after.photos, owned);
+        if (foreign > 0 && replaceForeign === undefined) { set({ autocullAsk: foreign }); return; }
+        set({ autocullAsk: null });
+        const now = get();
+        const changes: { index: number; after: Marks }[] = [];
+        const applied: { path: string; version: string; color: Color }[] = [];
+        for (const p of now.photos) {
+          const v = now.judged[p.index];
+          if (!v || !colourable(p, owned, replaceForeign === true)) continue;
+          changes.push({ index: p.index, after: { ...marksOf(p), color: v.color } });
+          applied.push({ path: p.display, version: p.version, color: v.color });
+        }
+        applyMarks(changes);
+        try {
+          await api.autocullSetOwned(folder, ownedAfter(owned, applied));
+        } catch (e) {
+          set({ notice: { title: "Couldn't remember which colours Auto-label set", body: `The colours are applied, but "Clear labels" and later runs won't know they came from Auto-label. ${String(e)}` } });
+        }
+      } catch (e) {
+        set({ notice: { title: "Auto-label did not finish", body: String(e) } });
+      } finally {
+        set({ autocullBusy: null });
+      }
+    },
+
+    async setAutoCullKind(kind) {
+      const s = get();
+      set({ autoCullKind: kind, autoCullLastKind: kind });
+      if (!s.session) return;
+      kindChosenFor = s.session.folder;
+      if (kind !== s.autoCullKind) get().rejudge();
+      try {
+        await api.autocullSetKind(s.session.folder, kind);
+      } catch (e) {
+        set({ notice: { title: "Couldn't remember this folder's type of shoot", body: String(e) } });
+      }
+    },
+
+    async clearAutoCull() {
+      const s = get();
+      if (!s.session || s.autocullBusy) return;
+      const folder = s.session.folder;
+      const sessionId = s.session.id;
+      set({ autocullBusy: "clearing" });
+      try {
+        const owned = await api.autocullOwned(folder);
+        const now = get();
+        if (now.session?.id !== sessionId) return;
+        const cleared = now.photos.filter((p) => owned[p.display]?.color === p.color && p.color !== "none");
+        applyMarks(cleared.map((p) => ({ index: p.index, after: { ...marksOf(p), color: "none" as Color } })));
+        await api.autocullSetOwned(folder, ownedAfter(owned, cleared.map((p) => ({ path: p.display, version: p.version, color: "none" as Color }))));
+      } catch (e) {
+        set({ notice: { title: "Couldn't clear Auto-label's colours", body: String(e) } });
+      } finally {
+        set({ autocullBusy: null });
+      }
+    },
+
+    rejudge() {
+      set((s) => ({ judgeError: null, judgeRevision: s.judgeRevision + 1 }));
+      judge(judgeable());
     },
 
     clearRatingAndColor(targets) {
@@ -1236,8 +1528,8 @@ export const useStore = create<Store>((set, get) => {
     regroup() {
       const { ai, session, smartGroups, groupingRevision, aiMobileClipGrouping, aiEnabled, mobileClipGrouping } = get();
       const revision = groupingRevision + 1;
-      set({ compared: [], ranks: [], poses: [], groupingRevision: revision, aiGroupingBusy: 0, aiGroupingError: null });
-      if (session) void api.aiCompare([], smartGroups, { session: session.id, revision, mobileClip: aiMobileClipGrouping && aiEnabled, mobileClipGrouping }).catch(() => {});
+      set({ judged: [], judgeError: null, judgeRevision: get().judgeRevision + 1, compared: [], ranks: [], poses: [], groupingRevision: revision, aiGroupingBusy: 0, aiGroupingError: null });
+      if (session && get().comparing > 0) void api.aiCompare([], smartGroups, { session: session.id, revision, mobileClip: aiMobileClipGrouping && aiEnabled, mobileClipGrouping, advanced: get().aiAdvanced }).catch(() => {});
       compareRuns(ai.flatMap((result, index) => (result === undefined ? [] : [index])));
     },
 
@@ -1283,7 +1575,7 @@ export const useStore = create<Store>((set, get) => {
       const items = targets.map((i) => ({ path: s.photos[i].path, display: s.photos[i].display }));
       let result;
       try {
-        result = await api.transferPhotos(items, destination, moving);
+        result = await get().whileCopying(() => api.transferPhotos(items, destination, moving));
       } catch (e) {
         set({ notice: { title: moving ? "The photos were not moved" : "The photos were not copied", body: String(e) } });
         return;
@@ -1356,6 +1648,8 @@ useStore.subscribe((state) => {
   for (const key of PERSISTED) {
     if (state[key] !== last[key]) save(key, state[key]);
   }
+  // Switched to Advanced AI with a folder open: its type was not looked up under Basic.
+  if (state.aiAdvanced && !last.aiAdvanced && state.session) lookUpFolderKind(state.session.folder);
   if (state.review && (state.photos !== last.photos || state.review !== last.review) && !state.loading) {
     void saveReview(state.review).catch((error) => useStore.setState({ notice: { title: "Card session could not be saved", body: String(error) } }));
   }

@@ -45,7 +45,7 @@ export function SettingsTransfer() {
   };
   return <fieldset className="space-y-3 rounded-md border border-border">
     <legend className="px-1">Settings backup</legend>
-    <p className="text-sm text-muted-foreground">Export preferences and shortcuts to a JSON file, or import a saved backup. Recent folders, card sessions, caches and photos are excluded.</p>
+    <p className="text-sm text-muted-foreground">Save or load your preferences and shortcuts; folders, card sessions, caches and photos are left out.</p>
     <div className="flex flex-wrap gap-3">
       <Button variant="outline" disabled={busy} onClick={() => void exportFile()}>Export Settings</Button>
       <Button variant="outline" disabled={busy} onClick={() => input.current?.click()}>Import Settings</Button>

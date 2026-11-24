@@ -8,7 +8,7 @@
 
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { instrumentBackend } from "./performance-recording";
-import type { AiEvent, AiGroupingOptions, Compared, FileKinds, Framing, Histogram, Marks, MetaEvent, MobileClipStatus, RunFrame, Scanned } from "./types";
+import type { AiEvent, AiGroupingOptions, AutocullAround, AutocullFrame, AutocullOwned, AutocullReply, AutocullStatus, Compared, FileKinds, Framing, Histogram, Judgement, LearnSource, Marks, MetaEvent, MobileClipStatus, RunFrame, Scanned, ShootKind } from "./types";
 
 export interface AiAccelerationInfo {
   requested: boolean;
@@ -150,7 +150,8 @@ export interface Backend {
    * and `seed` the photo's marks, for a sidecar that has to be made.
    */
   setFraming(changes: { path: string; into: string[]; framing: Framing; upright: [number, number]; seed: Marks }[]): Promise<void>;
-  moveToTrash(items: { path: string; display: string }[]): Promise<string[]>;
+  /** `onProgress` hears how many photos have been dealt with. */
+  moveToTrash(items: { path: string; display: string }[], onProgress?: (done: number) => void): Promise<string[]>;
   /** Copies or moves photos, with their JPEGs and ratings, to another folder. Never replaces anything there. */
   transferPhotos(items: { path: string; display: string }[], destination: string, moving: boolean): Promise<Shipped>;
   /** How many of these photos, or their JPEGs, would land on a file already in `destination`. */
@@ -165,7 +166,7 @@ export interface Backend {
    * Finds and judges faces, `order` first to last; photos done before come at once. Asking again stops the last asking.
    * `advanced` judges them the newer way; otherwise as the last release did. Each remembers a folder separately.
    */
-  aiScan(session: number, order: number[], advanced: boolean, onEvent: (e: AiEvent) => void, motionBlur?: boolean, finder?: AiFinderChoice): Promise<void>;
+  aiScan(session: number, order: number[], advanced: boolean, scene: boolean, onEvent: (e: AiEvent) => void, motionBlur?: boolean, finder?: AiFinderChoice): Promise<void>;
   /** Tells the scan now running which photos are being looked at, nearest first: it analyses those before the rest. */
   aiLookAt(order: number[]): Promise<void>;
   /**
@@ -174,6 +175,15 @@ export interface Backend {
    * finds the poses in it — or, without `poses`, only the bursts.
    */
   aiCompare(runs: RunFrame[][], poses: boolean, options?: AiGroupingOptions): Promise<Compared[][]>;
+  autocullJudge(frames: AutocullFrame[], around: AutocullAround[], mobileClip: boolean, kind: ShootKind): Promise<Judgement[]>;
+  autocullLearn(folder: string, frames: AutocullFrame[], mobileClip: boolean, kind: ShootKind, source: LearnSource): Promise<AutocullReply>;
+  /** The type chosen for this folder, or null when none has been. */
+  autocullKind(folder: string): Promise<ShootKind | null>;
+  autocullSetKind(folder: string, kind: ShootKind): Promise<void>;
+  autocullStatus(): Promise<AutocullStatus>;
+  autocullReset(): Promise<void>;
+  autocullOwned(folder: string): Promise<Record<string, AutocullOwned>>;
+  autocullSetOwned(folder: string, owned: Record<string, AutocullOwned>): Promise<void>;
   mobileClipStatus(): Promise<MobileClipStatus>;
   mobileClipInstall(): Promise<MobileClipStatus>;
   aiAccelerationInfo(): Promise<AiAccelerationInfo | null>;
@@ -247,7 +257,11 @@ const tauri: Backend = {
   setMarks: (changes) => invoke("set_marks", { changes }),
   flushMarks: () => invoke("flush_marks"),
   setFraming: (changes) => invoke("set_framing", { changes }),
-  moveToTrash: (items) => invoke("move_to_trash", { items }),
+  moveToTrash: (items, onProgress) => {
+    const progress = new Channel<number>();
+    if (onProgress) progress.onmessage = onProgress;
+    return invoke("move_to_trash", { items, progress });
+  },
   transferPhotos: (items, destination, moving) => invoke("transfer_photos", { items, destination, moving }),
   shipConflicts: (items, destination) => invoke("ship_conflicts", { items, destination }),
   ship: (items, destination, moving, skipDuplicates, onProgress) => {
@@ -259,12 +273,20 @@ const tauri: Backend = {
   lightroomCatalogs: () => invoke("lightroom_catalogs"),
   openInEditor: (editor, files, catalog) => invoke("open_in_editor", { editor, files, catalog }),
   pathsExist: (paths) => invoke("paths_exist", { paths }),
-  aiScan: (session, order, advanced, onEvent, motionBlur = false, finder: AiFinderChoice = "mode") => {
+  aiScan: (session, order, advanced, scene, onEvent, motionBlur = false, finder: AiFinderChoice = "mode") => {
     const events = new Channel<AiEvent>();
     events.onmessage = onEvent;
-    return invoke("ai_scan", { session, order, advanced, motionBlur, finder, events });
+    return invoke("ai_scan", { session, order, advanced, scene, motionBlur, finder, events });
   },
-  aiCompare: (runs, poses, options = {}) => invoke("ai_compare", { runs, poses, session: options.session, revision: options.revision, mobileClip: options.mobileClip ?? false, mobileClipGrouping: options.mobileClipGrouping ?? "normal" }),
+  aiCompare: (runs, poses, options = {}) => invoke("ai_compare", { runs, poses, session: options.session, revision: options.revision, mobileClip: options.mobileClip ?? false, mobileClipGrouping: options.mobileClipGrouping ?? "normal", advanced: options.advanced ?? false }),
+  autocullJudge: (frames, around, mobileClip, kind) => invoke("autocull_judge", { frames, around, mobileClip, kind }),
+  autocullLearn: (folder, frames, mobileClip, kind, source) => invoke("autocull_learn", { folder, frames, mobileClip, kind, source }),
+  autocullKind: (folder) => invoke("autocull_kind", { folder }),
+  autocullSetKind: (folder, kind) => invoke("autocull_set_kind", { folder, kind }),
+  autocullStatus: () => invoke("autocull_status"),
+  autocullReset: () => invoke("autocull_reset"),
+  autocullOwned: (folder) => invoke("autocull_owned", { folder }),
+  autocullSetOwned: (folder, owned) => invoke("autocull_set_owned", { folder, owned }),
   mobileClipStatus: () => invoke("mobileclip_status"),
   mobileClipInstall: () => invoke("mobileclip_install"),
   aiAccelerationInfo: () => invoke("ai_acceleration_info"),
@@ -386,7 +408,7 @@ if (!inTauri) {
   backend = (await import("./mock")).mock;
 }
 
-export const api = instrumentBackend(backend);
+export const api: Backend = { ...instrumentBackend(backend) };
 
 /** The sizes thumbnails are kept at. Matches the backend's list. */
 export const THUMB_SIZES = [320, 640, 1280] as const;

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
@@ -59,6 +59,8 @@ pub struct App {
     ingest_reading: AtomicU64,
     /// What face analysis has found, remembered per folder.
     pub faces: ai::store::Store,
+    /// Auto-cull's network, lessons and the colours it set.
+    pub cull: Arc<crate::cull::Store>,
     /// Which face scan is the wanted one. An earlier one stops when it sees
     /// this has moved on.
     ai_scan: AtomicU64,
@@ -73,7 +75,7 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(previews: Previews, times: Times, faces: ai::store::Store) -> Self {
+    pub fn new(previews: Previews, times: Times, faces: ai::store::Store, cull: crate::cull::Store) -> Self {
         let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
         Self {
             previews,
@@ -90,6 +92,7 @@ impl App {
             ingest_cancel: Default::default(),
             ingest_reading: AtomicU64::new(0),
             faces,
+            cull: Arc::new(cull),
             ai_scan: AtomicU64::new(0),
             ai_grouping_epoch: Mutex::new((0, 0)),
             ai_yields: AtomicBool::new(true),
@@ -558,14 +561,14 @@ pub struct TrashItem {
 ///
 /// Returns the photos that could not be moved.
 #[tauri::command]
-pub async fn move_to_trash(app: AppState<'_>, items: Vec<TrashItem>) -> Result<Vec<String>, String> {
+pub async fn move_to_trash(app: AppState<'_>, items: Vec<TrashItem>, progress: Channel<usize>) -> Result<Vec<String>, String> {
     let writer = app.writer.clone();
     tauri::async_runtime::spawn_blocking(move || {
         // A sidecar still queued would be written straight back after its
         // photo had gone.
         writer.flush();
         let mut failed = Vec::new();
-        for item in items {
+        for (done, item) in items.into_iter().enumerate() {
             let owner = PathBuf::from(&item.path);
             let mut files = vec![owner.clone()];
             if item.display != item.path {
@@ -581,6 +584,7 @@ pub async fn move_to_trash(app: AppState<'_>, items: Vec<TrashItem>) -> Result<V
             if trash::delete_all(&files).is_err() {
                 failed.push(item.path);
             }
+            progress.send(done + 1).ok();
         }
         failed
     })
@@ -626,6 +630,7 @@ pub async fn transfer_photos(app: AppState<'_>, items: Vec<TrashItem>, destinati
         // A rating still waiting to be written would otherwise stay behind.
         writer.flush();
         let jobs: Vec<transfer::Job> = items.iter().map(|i| transfer_job(i, true)).collect();
+        let _hold = transfer::hold_sources(jobs.iter().map(|j| j.owner.as_path()));
         transfer::run(&jobs, Path::new(&destination), moving, transfer::Conflict::KeepBoth, |_| {}).into()
     })
     .await
@@ -665,6 +670,7 @@ pub async fn ship(
         };
         let jobs: Vec<transfer::Job> = items.iter().map(|i| transfer_job(i, true)).collect();
         let conflict = if skip_duplicates { transfer::Conflict::Skip } else { transfer::Conflict::KeepBoth };
+        let _hold = transfer::hold_sources(jobs.iter().map(|j| j.owner.as_path()));
         transfer::run(&jobs, Path::new(&destination), moving, conflict, |done| {
             progress.send(done).ok();
         })
@@ -732,8 +738,9 @@ fn log_ai_timing(
 /// through on spare time: whenever the photographer is being served, the
 /// scan waits. Asking again, or closing the folder, stops this one.
 #[tauri::command]
-pub async fn ai_scan(app: AppState<'_>, session: u64, order: Vec<usize>, advanced: bool, motion_blur: Option<bool>, finder: Option<ai::FinderChoice>, events: Channel<AiEvent>) -> Result<(), String> {
+pub async fn ai_scan(app: AppState<'_>, session: u64, order: Vec<usize>, advanced: bool, motion_blur: Option<bool>, finder: Option<ai::FinderChoice>, scene: Option<bool>, events: Channel<AiEvent>) -> Result<(), String> {
     let motion_blur = motion_blur.unwrap_or(false);
+    let scene = scene.unwrap_or(false);
     let rules = if advanced { ai::Rules::Advanced } else { ai::Rules::Basic };
     let face_finder = finder.unwrap_or_default().resolve(rules);
     let Some(session) = app.sessions.lock().unwrap().get(&session).cloned() else {
@@ -808,8 +815,31 @@ pub async fn ai_scan(app: AppState<'_>, session: u64, order: Vec<usize>, advance
                             (record, ai::timing::InferenceTimes::default())
                         } else {
                             ai::timing::collect(|| {
-                                ai::analyze_record_with_finder(&image.display, rules, motion_blur, face_finder)
-                                    .unwrap_or_default()
+                                // With Advanced, the picture decoded for the scan also
+                                // gives the photo's brightness, and its scene print
+                                // when MobileCLIP grouping is on, from one small copy
+                                // of it, so its thumbnail need not be made or read
+                                // for either.
+                                let Ok(picture) = crate::preview::decode_upright(&image.display, u32::MAX) else { return ai::store::Record::default() };
+                                if rules == ai::Rules::Advanced {
+                                    let (small, w, h) = crate::cull::light::shrink_to_thumb(&picture.rgb, picture.width, picture.height);
+                                    app.cull.keep_light(&image.display.to_string_lossy(), &image.version, crate::cull::light::light_of_sized(&small, w as usize, h as usize));
+                                    if scene {
+                                        if let Ok(print) = ai::scene::print(&small, w, h) {
+                                            app.faces.scenes.put(&session.folder, &image.display, &image.version, print);
+                                        }
+                                    }
+                                }
+
+                                let Ok(analysis) = ai::analyze_pixels_with_finder(&picture.rgb, picture.width, picture.height, rules, face_finder) else { return ai::store::Record::default() };
+                                let mut record = ai::store::Record::from(&analysis);
+                                if motion_blur {
+                                    ai::motion::annotate_pixels(&picture.rgb, picture.width, picture.height, &mut record);
+                                }
+                                if let Some(print) = analysis.prints {
+                                    app.faces.prints.put(&session.folder, &image.display, &image.version, print);
+                                }
+                                record
                             })
                         };
                         known.lock().unwrap().insert(image.display.to_string_lossy().into_owned(), (image.version.clone(), record.clone()));
@@ -844,6 +874,8 @@ pub async fn ai_scan(app: AppState<'_>, session: u64, order: Vec<usize>, advance
                 }
                 if unsaved >= AI_SAVE_EVERY {
                     app.faces.save_with_finder(&session.folder, rules, face_finder, &known.lock().unwrap());
+                    app.faces.prints.save(&session.folder);
+                    app.faces.scenes.save(&session.folder);
                     unsaved = 0;
                 }
             }
@@ -853,12 +885,59 @@ pub async fn ai_scan(app: AppState<'_>, session: u64, order: Vec<usize>, advance
             }
             if unsaved > 0 {
                 app.faces.save_with_finder(&session.folder, rules, face_finder, &known.lock().unwrap());
+                app.faces.prints.save(&session.folder);
+                app.faces.scenes.save(&session.folder);
             }
         });
         events.send(AiEvent::Done { finished: queue.exhausted() && wanted() }).ok();
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+/// Which grouping a run gets: MobileCLIP's, the scene network's with
+/// MobileCLIP asked about the rest, or faces'.
+#[derive(Debug, PartialEq)]
+enum Grouper { Faces, MobileClip, Cascade }
+
+/// Whether the scene network can settle anything in a run: with no prints it
+/// asks MobileCLIP about every pair, which the batched path does faster.
+fn cascade_worth_it(scene: &[Option<ai::scene::ScenePrint>]) -> bool {
+    scene.iter().any(Option::is_some)
+}
+
+/// A photo's scene print made from the small picture grouping reads anyway
+/// (a saved preview, else the file's own small preview), for photos analysed
+/// before visual grouping was on. In a test of 29,956 pairs it grouped as the
+/// scan's own prints do, to within 0.2%.
+fn preview_scene_print(path: &Path, version: &str, cache: &crate::cache::Cache) -> Option<ai::scene::ScenePrint> {
+    let picture = crate::preview::grouping_pixels(path, version, cache).ok()?;
+    print_of_picture(&picture)
+}
+
+/// The scene print of a decoded picture, from the same small copy the scan uses.
+fn print_of_picture(picture: &crate::preview::Upright) -> Option<ai::scene::ScenePrint> {
+    let (small, w, h) = crate::cull::light::shrink_to_thumb(&picture.rgb, picture.width, picture.height);
+    ai::scene::print(&small, w, h).ok()
+}
+
+/// The frames of a run that will be compared with another: those with a
+/// neighbour (before or after) taken within POSE_GAP_MS. A frame without a
+/// time is counted, as making its print costs a few milliseconds.
+fn compared_frames(times: &[Option<f64>]) -> Vec<bool> {
+    let near = |a: Option<f64>, b: Option<f64>| matches!((a, b), (Some(a), Some(b)) if (b - a).abs() <= ai::series::POSE_GAP_MS);
+    (0..times.len()).map(|i| {
+        let Some(t) = times[i] else { return true };
+        (i > 0 && near(Some(t), times[i - 1])) || (i + 1 < times.len() && near(Some(t), times[i + 1]))
+    }).collect()
+}
+
+fn grouper(advanced: bool, mobile_clip: bool) -> Grouper {
+    match (advanced, mobile_clip) {
+        (true, true) => Grouper::Cascade,
+        (false, true) => Grouper::MobileClip,
+        _ => Grouper::Faces,
+    }
 }
 
 /// A photo of a run to be compared, as the interface sends it.
@@ -888,6 +967,7 @@ pub async fn ai_compare(
     revision: Option<u64>,
     mobile_clip: Option<bool>,
     mobile_clip_grouping: Option<ai::mobileclip::Grouping>,
+    advanced: Option<bool>,
 ) -> Result<Vec<Vec<ai::series::Compared>>, String> {
     let app = app.inner().clone();
     let source = if let Some(id) = session { Some(app.sessions.lock().unwrap().get(&id).cloned().ok_or("that folder is no longer open")?) } else { None };
@@ -898,16 +978,21 @@ pub async fn ai_compare(
     }
     if runs.is_empty() { return Ok(Vec::new()); }
     let root = mobileclip_root(&handle)?;
+    let advanced = advanced.unwrap_or(false);
 
     tauri::async_runtime::spawn_blocking(move || {
         let wanted = || source.as_ref().is_none_or(|s| !s.closed.load(Ordering::SeqCst))
             && (session.is_none() || *app.ai_grouping_epoch.lock().unwrap() == epoch);
+        fn frames_of(run: &[RunFrame]) -> Vec<ai::series::Frame<'_>> {
+            run.iter().map(|f| ai::series::Frame { record: &f.record, time: f.time, burst: f.burst, upright: f.upright }).collect()
+        }
         let compare = |run: &[RunFrame], visual: Option<&[Vec<f32>]>| {
-            let frames = run.iter().map(|f| ai::series::Frame { record: &f.record, time: f.time, burst: f.burst, upright: f.upright }).collect::<Vec<_>>();
-            ai::series::compare_run_visual(&frames, poses, visual, mobile_clip_grouping.unwrap_or_default())
+            ai::series::compare_run_with_visual(&frames_of(run), poses, visual, mobile_clip_grouping.unwrap_or_default())
         };
-        if !mobile_clip.unwrap_or(false) {
-            return Ok(runs.iter().map(|run| compare(run, None)).collect());
+        let choice = grouper(advanced, mobile_clip.unwrap_or(false));
+        match choice {
+            Grouper::Faces => return Ok(runs.iter().map(|run| compare(run, None)).collect()),
+            Grouper::MobileClip | Grouper::Cascade => {}
         }
         let source = source.as_ref().ok_or("Open a folder before using MobileCLIP.")?;
         ai::mobileclip::with_model(&root, |model| {
@@ -923,6 +1008,39 @@ pub async fn ai_compare(
                     let photo = frame.index.and_then(|i| source.images.get(i)).ok_or("Invalid grouping photo index.")?;
                     Ok((photo.display.as_path(), photo.version.as_str()))
                 }).collect::<Result<Vec<_>, String>>()?;
+                if choice == Grouper::Cascade {
+                    // The scene network's prints, per frame, as far as the scan has made them.
+                    let mut scene: Vec<Option<ai::scene::ScenePrint>> = run.iter().map(|f| {
+                        let photo = f.index.and_then(|i| source.images.get(i))?;
+                        app.faces.scenes.get(&source.folder, &photo.display, &photo.version)
+                    }).collect();
+                    // Photos analysed before visual grouping was on have none: made now, once, from the
+                    // saved preview, and only for frames that will be compared with a neighbour.
+                    let times: Vec<Option<f64>> = run.iter().map(|f| f.time).collect();
+                    let mut made = false;
+                    for (i, needed) in compared_frames(&times).into_iter().enumerate() {
+                        if !needed || scene[i].is_some() { continue; }
+                        if !wanted() { return Err("Grouping cancelled.".to_string()); }
+                        let Some(photo) = run[i].index.and_then(|j| source.images.get(j)) else { continue };
+                        if let Some(print) = preview_scene_print(&photo.display, &photo.version, &app.previews.cache) {
+                            app.faces.scenes.put(&source.folder, &photo.display, &photo.version, print.clone());
+                            scene[i] = Some(print);
+                            made = true;
+                        }
+                    }
+                    if made { app.faces.scenes.save(&source.folder); }
+                    if cascade_worth_it(&scene) {
+                        // The scene network settles most pairs; MobileCLIP is asked only about the rest, one photo at a time.
+                        let frames = frames_of(run);
+                        let mut cancelled = false;
+                        let marked = ai::series::compare_run_cascade(&frames, poses, &scene, |i| {
+                            if !wanted() { cancelled = true; return None; }
+                            model.embeddings(&paths[i..=i], &app.previews.cache, wanted).ok().and_then(|mut v| v.pop())
+                        }, mobile_clip_grouping.unwrap_or_default());
+                        if cancelled || !wanted() { return Err("Grouping cancelled.".to_string()); }
+                        return Ok(marked);
+                    }
+                }
                 let embeddings = model.embeddings(&paths, &app.previews.cache, wanted)?;
                 Ok(compare(run, Some(&embeddings)))
             }).collect::<Result<Vec<_>, String>>();
@@ -935,6 +1053,150 @@ pub async fn ai_compare(
     .await
     .map_err(|e| e.to_string())?
 }
+
+/// Brightness of a photo, read once and kept: worked out by the face scan
+/// from the picture it decoded, or else from the photo's small thumbnail.
+/// None if there is no thumbnail to read; a photo found to have none is not
+/// tried again this run.
+///
+/// The thumbnail is asked for as spare-time work (`Priority::Idle`), the one
+/// level that neither starts the pool's quiet period nor makes `busy()` true:
+/// the face scan does not stand aside for it. It is made only while nothing
+/// else is being asked for, on the few workers and cores set aside for
+/// getting ahead, so it never takes a worker from browsing.
+fn light_for(app: &App, path: &str, version: &str) -> Option<crate::cull::light::Light> {
+    if let Some(light) = app.cull.light(path, version) {
+        return Some(light);
+    }
+    if app.cull.light_unreadable(path, version) {
+        return None;
+    }
+    let ask = || app.previews.get_blocking(Wanted { path: PathBuf::from(path), version: version.to_string(), tier: Tier::Thumb(crate::cull::light::THUMB_EDGE) }, Priority::Idle);
+    let abandoned = |r: &Result<Arc<crate::serve::Served>, String>| matches!(r, Err(e) if e == crate::pool::ABANDONED);
+    // Waited for, so the pool keeps this when the photographer moves on and
+    // preparation starts again. Should it be dropped all the same, that
+    // says nothing of the photo, so it is asked for again, a few times at most.
+    let mut served = ask();
+    for _ in 0..2 {
+        if !abandoned(&served) { break; }
+        served = ask();
+    }
+    if abandoned(&served) {
+        return None;
+    }
+    let light = served.ok().and_then(|served| {
+        let mut decoder = jpeg_decoder::Decoder::new(&served.bytes[..]);
+        let rgb = decoder.decode().ok()?;
+        let info = decoder.info()?;
+        (info.pixel_format == jpeg_decoder::PixelFormat::RGB24).then(|| crate::cull::light::light_of_sized(&rgb, info.width as usize, info.height as usize))
+    });
+    match light {
+        Some(light) => app.cull.keep_light(path, version, light),
+        None => app.cull.mark_light_unreadable(path, version),
+    }
+    light
+}
+
+/// Where brightness is read for judging: a few at a time, in a pool of their
+/// own, made once. Each waits for a preview worker, and must not hold up the
+/// shared pool the decoders borrow.
+fn light_readers() -> Option<&'static rayon::ThreadPool> {
+    static READERS: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
+    READERS.get_or_init(|| rayon::ThreadPoolBuilder::new().num_threads(4).thread_name(|i| format!("opencull-light-{i}")).build().ok()).as_ref()
+}
+
+/// Frames grouped and turned into numbers. MobileCLIP fingerprints are not
+/// read: the judging network was made without them.
+fn autocull_groups(app: &App, frames: &[crate::cull::Frame], around: &[crate::cull::Around], kind: crate::cull::features::ShootKind) -> Vec<Vec<crate::cull::Prepared>> {
+    let (lights, around_lights): (Vec<Option<crate::cull::light::Light>>, Vec<Option<crate::cull::light::Light>>) = {
+        let frame_light = |f: &crate::cull::Frame| light_for(app, &f.path, &f.version);
+        let around_light = |a: &crate::cull::Around| light_for(app, &a.path, &a.version);
+        match light_readers() {
+            Some(pool) => pool.install(|| (frames.par_iter().map(frame_light).collect(), around.par_iter().map(around_light).collect())),
+            None => (frames.iter().map(frame_light).collect(), around.iter().map(around_light).collect()),
+        }
+    };
+    // A photo around whose thumbnail cannot be read is left out, not counted as mid-grey.
+    let around: Vec<(f64, crate::cull::light::Light)> = around.iter().zip(around_lights).filter_map(|(a, l)| l.map(|l| (a.time, l))).collect();
+    let sessions = open_sessions(app);
+    let folders = folders_of(&sessions, frames);
+    // Looked up only for frames with others in their group: a lone frame is not ranked.
+    crate::cull::prepare_groups(frames, &around, kind, |i| lights[i], no_fingerprint, |i| face_print_of(&app.faces.prints, folders[i], &frames[i]))
+}
+
+/// Judging gives no frame a MobileCLIP fingerprint.
+fn no_fingerprint(_: usize) -> Option<Vec<f32>> { None }
+
+/// The folders open now, the one opened last first.
+fn open_sessions(app: &App) -> Vec<Arc<Session>> {
+    let mut open: Vec<(u64, Arc<Session>)> = app.sessions.lock().unwrap().iter().map(|(id, s)| (*id, s.clone())).collect();
+    open.sort_by(|a, b| b.0.cmp(&a.0));
+    open.into_iter().map(|(_, s)| s).collect()
+}
+
+/// For each frame, the open folder it was found in: the one whose photos
+/// include the file it is drawn from. That is where the scan kept its face
+/// print, whatever folder the file is in: a review of several cards is opened
+/// on the first card and holds the photos of all of them. Of two open folders
+/// holding the same photo, the first given. None for a photo of no open folder.
+fn folders_of<'a>(sessions: &'a [Arc<Session>], frames: &[crate::cull::Frame]) -> Vec<Option<&'a Path>> {
+    let mut folder_of: HashMap<&Path, Option<&'a Path>> = frames.iter().map(|f| (Path::new(&f.path), None)).collect();
+    for session in sessions {
+        for image in &session.images {
+            if let Some(slot @ None) = folder_of.get_mut(image.display.as_path()) {
+                *slot = Some(&session.folder);
+            }
+        }
+    }
+    frames.iter().map(|f| folder_of[Path::new(&f.path)]).collect()
+}
+
+/// A frame's face print, if the Advanced scan made one for this version of
+/// its file, kept under `folder`, the open folder it was found in. Only the
+/// Advanced scan makes prints, and only Advanced judges.
+fn face_print_of(store: &ai::store::PrintStore, folder: Option<&Path>, frame: &crate::cull::Frame) -> Option<ai::faceprint::PhotoPrint> {
+    store.get(folder?, Path::new(&frame.path), &frame.version)
+}
+
+/// The new judging's verdict on these frames, set against the photos shot around them.
+#[tauri::command]
+pub async fn autocull_judge(app: AppState<'_>, _handle: tauri::AppHandle, frames: Vec<crate::cull::Frame>, around: Vec<crate::cull::Around>, mobile_clip: bool, kind: crate::cull::features::ShootKind) -> Result<Vec<crate::cull::decide::Judgement>, String> {
+    let app = app.inner().clone();
+    let _ = mobile_clip; // Kept so the interface need not change; judging no longer reads MobileCLIP.
+    tauri::async_runtime::spawn_blocking(move || {
+        let groups = autocull_groups(&app, &frames, &around, kind);
+        Ok(crate::cull::decide::decide(&app.cull.model(), &groups))
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn autocull_learn(app: AppState<'_>, _handle: tauri::AppHandle, folder: String, frames: Vec<crate::cull::Frame>, mobile_clip: bool, kind: crate::cull::features::ShootKind, source: crate::cull::lessons::Source) -> Result<crate::cull::LearnReply, String> {
+    let app = app.inner().clone();
+    let _ = mobile_clip; // Kept so the interface need not change; judging no longer reads MobileCLIP.
+    tauri::async_runtime::spawn_blocking(move || {
+        let groups = autocull_groups(&app, &frames, &[], kind);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        crate::cull::teach(&app.cull, folder, &groups, now, source)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command(async)]
+pub fn autocull_kind(app: AppState, folder: String) -> Option<crate::cull::features::ShootKind> { app.cull.kind(&folder) }
+
+#[tauri::command(async)]
+pub fn autocull_set_kind(app: AppState, folder: String, kind: crate::cull::features::ShootKind) -> Result<(), String> { app.cull.set_kind(&folder, kind) }
+
+#[tauri::command(async)]
+pub fn autocull_status(app: AppState) -> crate::cull::Status { app.cull.status() }
+
+#[tauri::command(async)]
+pub fn autocull_reset(app: AppState) -> Result<(), String> { app.cull.reset() }
+
+#[tauri::command(async)]
+pub fn autocull_owned(app: AppState, folder: String) -> HashMap<String, crate::cull::Owned> { app.cull.owned(&folder) }
+
+#[tauri::command(async)]
+pub fn autocull_set_owned(app: AppState, folder: String, owned: HashMap<String, crate::cull::Owned>) -> Result<(), String> { app.cull.set_owned(&folder, &owned) }
 
 fn mobileclip_root(handle: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(handle.path().app_cache_dir().map_err(|e| e.to_string())?.join("mobileclip-s0"))
@@ -991,6 +1253,56 @@ pub async fn ai_clear_cache(app: AppState<'_>, handle: tauri::AppHandle) -> Resu
     let store = app.faces.clone();
     let root = mobileclip_root(&handle)?;
     tauri::async_runtime::spawn_blocking(move || { store.clear(); ai::mobileclip::clear(&root); }).await.map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod grouper_tests {
+    use super::{cascade_worth_it, compared_frames, grouper, preview_scene_print, Grouper};
+    use crate::ai::scene::ScenePrint;
+
+    #[test]
+    fn only_frames_with_a_near_neighbour_are_compared() {
+        assert_eq!(compared_frames(&[Some(0.0), Some(1000.0), Some(20000.0), None]), vec![true, true, false, true]);
+        assert_eq!(compared_frames(&[]), Vec::<bool>::new());
+        assert_eq!(compared_frames(&[Some(0.0)]), vec![false]);
+        let gap = crate::ai::series::POSE_GAP_MS;
+        assert_eq!(compared_frames(&[Some(0.0), Some(gap), Some(2.0 * gap + 1.0)]), vec![true, true, false]);
+    }
+
+    #[test]
+    fn a_print_is_made_from_the_saved_preview_as_the_scan_makes_it() {
+        let (w, h) = (640u32, 427u32);
+        let rgb: Vec<u8> = (0..w * h).flat_map(|i| { let (x, y) = (i % w, i / w); [(x * 255 / w) as u8, (y * 255 / h) as u8, ((x + y) % 256) as u8] }).collect();
+        let jpeg = crate::preview::encode_jpeg(rgb, w, h, 90).unwrap();
+        let root = std::env::temp_dir().join(format!("opencull-preview-print-{}", std::process::id()));
+        let cache = crate::cache::Cache::new(root.join("previews"));
+        let path = std::path::Path::new("/nowhere/A.RAW");
+        cache.put(&cache.path_for(path, "v1", &crate::preview::Tier::Thumb(640).label()), &jpeg);
+        let got = preview_scene_print(path, "v1", &cache).expect("a print from the cached preview");
+        // The picture as grouping reads it, so the decoder the app is built with is the one checked.
+        // The file does not exist, so this can only be the cached preview.
+        let picture = crate::preview::grouping_pixels(path, "v1", &cache).unwrap();
+        let (small, sw, sh) = crate::cull::light::shrink_to_thumb(&picture.rgb, picture.width, picture.height);
+        let want = crate::ai::scene::print(&small, sw, sh).unwrap();
+        assert_eq!(got.0.len(), want.0.len());
+        assert!(got.0.iter().zip(&want.0).all(|(a, b)| (a - b).abs() < 1e-5));
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn the_cascade_is_used_only_when_a_print_exists() {
+        assert!(!cascade_worth_it(&[]));
+        assert!(!cascade_worth_it(&[None, None]));
+        assert!(cascade_worth_it(&[None, Some(ScenePrint(vec![1.0]))]));
+    }
+
+    #[test]
+    fn grouping_is_chosen_by_advanced_and_mobileclip() {
+        assert_eq!(grouper(false, false), Grouper::Faces, "Basic as today");
+        assert_eq!(grouper(false, true), Grouper::MobileClip);
+        assert_eq!(grouper(true, false), Grouper::Faces, "Advanced without MobileCLIP groups as today");
+        assert_eq!(grouper(true, true), Grouper::Cascade);
+    }
 }
 
 #[cfg(test)]
@@ -1128,6 +1440,7 @@ pub async fn ingest_copy(
             return Ingested { status: "failed", message: Some(format!("Could not use {}: {e}", destination.display())) };
         }
         let workers = ingest::parallel_copies(&destination);
+        let _hold = transfer::hold_sources(items.iter().map(|i| i.path.as_path()));
         let report = |p: ingest::Progress| {
             // Nothing more is said once the copy has been called off, so a
             // late report cannot put the bar back after it was taken down.
@@ -1481,6 +1794,7 @@ pub async fn review_copy(app: AppState<'_>, items: Vec<ReviewCopyItem>, sources:
     let cancel = Arc::new(AtomicBool::new(false)); *app.ingest_cancel.lock().unwrap() = cancel.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _running = running;
+        let _hold = transfer::hold_sources(items.iter().map(|i| i.path.as_path()));
         copy_review_items(&items, &sources, Path::new(&destination), &cancel, |done| { progress.send(done).ok(); }).map(|(result, completed)| ReviewCopied { result: result.into(), completed })
     }).await.map_err(|e| e.to_string())?
 }
@@ -1656,4 +1970,89 @@ pub fn video_source(handle: tauri::AppHandle, app: AppState, path: String) -> Re
     if !on_cover && !sessions.values().any(|s| s.images.iter().any(|p| p.path.canonicalize().ok().as_ref() == Some(&requested))) { return Err("Video is not in the selected session".into()); }
     handle.asset_protocol_scope().allow_file(&requested).map_err(|e| e.to_string())?;
     crate::video_stream::url(requested)
+}
+
+#[cfg(test)]
+mod print_lookup_tests {
+    use super::*;
+
+    fn session(folder: &str, photos: &[&str]) -> Arc<Session> {
+        let images = photos
+            .iter()
+            .map(|p| Scanned { path: PathBuf::from(p), display: PathBuf::from(p), name: String::new(), subpath: None, version: "v1".into(), size: 0, modified: 0 })
+            .collect();
+        Arc::new(Session { folder: PathBuf::from(folder), images, timed: true, closed: AtomicBool::new(false) })
+    }
+
+    fn frame(path: &str, version: &str) -> crate::cull::Frame {
+        serde_json::from_value(serde_json::json!({ "path": path, "version": version, "faces": [], "score": null, "focus": null, "gaze": null, "key": null })).unwrap()
+    }
+
+    fn print(seed: f32) -> ai::faceprint::PhotoPrint {
+        ai::faceprint::PhotoPrint { mean: (0..512).map(|i| seed + i as f32 / 1000.0).collect(), min: (0..512).map(|i| seed - i as f32 / 1000.0).collect() }
+    }
+
+    fn prints_of(sessions: &[Arc<Session>], store: &ai::store::PrintStore, frames: &[crate::cull::Frame]) -> Vec<Option<ai::faceprint::PhotoPrint>> {
+        folders_of(sessions, frames).into_iter().zip(frames).map(|(folder, f)| face_print_of(store, folder, f)).collect()
+    }
+
+    #[test]
+    fn judging_finds_the_prints_the_scan_kept_by_path_and_version() {
+        let dir = std::env::temp_dir().join(format!("opencull-judge-prints-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let (a, b, c) = ("/shoots/wedding/100MSDCF/A.JPG", "/shoots/wedding/B.JPG", "/shoots/wedding/C.JPG");
+        // As the scan keeps them: under the folder opened, by the path drawn from and its version.
+        let store = ai::store::Store::new(dir.clone());
+        store.prints.put(Path::new("/shoots/wedding"), Path::new(a), "v1", print(0.25));
+        store.prints.put(Path::new("/shoots/wedding"), Path::new(b), "v1", print(0.5));
+        store.prints.save(Path::new("/shoots/wedding"));
+
+        // Read back afresh, as after the app is opened again.
+        let again = ai::store::Store::new(dir.clone());
+        let sessions = [session("/shoots/wedding", &[a, b, c])];
+        let frames = [frame(a, "v1"), frame(b, "v2"), frame(c, "v1"), frame("/elsewhere/D.JPG", "v1")];
+        let got = prints_of(&sessions, &again.prints, &frames);
+        assert!(got == vec![Some(print(0.25)), None, None, None], "found in a subfolder; not for a changed file, a photo with none, or one of no open folder");
+        assert!(prints_of(&[], &again.prints, &frames[..1]) == vec![None], "nothing is looked up with no folder open");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn a_review_of_several_cards_finds_the_prints_of_every_card() {
+        let dir = std::env::temp_dir().join(format!("opencull-judge-cards-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let (on_a, on_b) = ("/Volumes/A/DCIM/1.JPG", "/Volumes/B/DCIM/2.JPG");
+        // The review is opened on card A and holds the photos of both cards; the scan keeps them all under card A.
+        let store = ai::store::Store::new(dir.clone());
+        store.prints.put(Path::new("/Volumes/A"), Path::new(on_a), "v1", print(0.25));
+        store.prints.put(Path::new("/Volumes/A"), Path::new(on_b), "v1", print(0.5));
+        let sessions = [session("/Volumes/A", &[on_a, on_b])];
+        let frames = [frame(on_a, "v1"), frame(on_b, "v1")];
+        assert!(prints_of(&sessions, &store.prints, &frames) == vec![Some(print(0.25)), Some(print(0.5))]);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn auto_label_reads_no_mobileclip_fingerprints() {
+        // The judging network was made without them: HAS_EMBEDDING must read 0 for every frame.
+        let grouped = |path: &str| -> crate::cull::Frame {
+            serde_json::from_value(serde_json::json!({ "path": path, "version": "v1", "faces": [], "score": null, "focus": null, "gaze": null, "key": null, "pose": 1 })).unwrap()
+        };
+        let frames = [grouped("/shoots/a.JPG"), grouped("/shoots/b.JPG")];
+        let groups = crate::cull::prepare_groups(&frames, &[], crate::cull::features::ShootKind::Events, |_| None, no_fingerprint, |_| None);
+        assert_eq!(groups.iter().map(Vec::len).sum::<usize>(), 2);
+        assert!(groups.iter().flatten().all(|p| p.x[crate::cull::features::HAS_EMBEDDING] == 0.0));
+    }
+
+    #[test]
+    fn a_photo_belongs_to_the_open_folder_whose_photos_include_it() {
+        let (outer, inner) = (session("/shoots", &["/shoots/x.JPG"]), session("/shoots/wedding", &["/shoots/wedding/A.JPG"]));
+        let frames = [frame("/shoots/wedding/A.JPG", "v1"), frame("/shoots/x.JPG", "v1"), frame("/shoots/wedding/B.JPG", "v1")];
+        let both = [outer.clone(), inner.clone()];
+        assert_eq!(folders_of(&both, &frames), vec![Some(Path::new("/shoots/wedding")), Some(Path::new("/shoots")), None], "inside a folder is not enough: it must be one of its photos");
+        // Held by two open folders: the first given, which is the one opened last.
+        let twice = session("/shoots", &["/shoots/x.JPG", "/shoots/wedding/A.JPG"]);
+        assert_eq!(folders_of(&[inner.clone(), twice.clone()], &frames[..1]), vec![Some(Path::new("/shoots/wedding"))]);
+        assert_eq!(folders_of(&[twice, inner], &frames[..1]), vec![Some(Path::new("/shoots"))]);
+    }
 }

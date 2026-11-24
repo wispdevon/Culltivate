@@ -9,13 +9,18 @@ describe("portable settings", () => {
     expect(JSON.parse(exportSettings(values)).values).toEqual({ theme: "dark" });
   });
   it("round-trips face-view options without exporting a hovered face", () => {
-    const values = { aiMobileClipGrouping: true, mobileClipGrouping: "loose", spaceZoomToFace: true, experimentalFaceOutlines: true, experimentalFaceSpotlight: false, experimentalTransitions: true, experimentalHideFilmstripOnCrop: true };
+    const values = { aiMobileClipGrouping: true, mobileClipGrouping: "loose", spaceZoomToFace: true, experimentalFaceOutlines: true, experimentalFaceSpotlight: false, experimentalTransitions: true, hideFilmstripOnCrop: true };
     expect(parseSettingsImport(exportSettings({ ...values, hoveredFace: { display: "/private/photo.raw" } }))).toEqual(values);
+    expect(parseSettingsImport(document({ experimentalHideFilmstripOnCrop: true }))).toEqual({ hideFilmstripOnCrop: true });
     expect(() => parseSettingsImport(document({ experimentalFaceSpotlight: "yes" }))).toThrow();
   });
   it("preserves ingest preferences from an adjacent contribution", () => {
     const values = { ignoreVideos: true, ingestSortAscending: false };
     expect(parseSettingsImport(exportSettings(values))).toEqual(values);
+  });
+  it("carries whether the AI bar is open", () => {
+    expect(parseSettingsImport(exportSettings({ showAiBar: true }))).toEqual({ showAiBar: true });
+    expect(() => parseSettingsImport(document({ showAiBar: "yes" }))).toThrow();
   });
   it("ships the portable Wisp culling preset without source paths", () => {
     const values = parseSettingsImport(JSON.stringify(wisp));
