@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 — Auto-label and Immich sync
 
 ### Added
 
@@ -8,6 +8,16 @@
   namespaced tags and translate saved XMP crops through Immich's nondestructive
   editing API. Apply changes through the authenticated browser, preserve
   independent Immich edits, and report unsupported straightening or rotation.
+- Use Advanced AI Auto-label, shoot types and Show why to review burst picks.
+  See viewed and rated totals in the rundown at the end of the filmstrip.
+- Show progress while sending photos to the Trash.
+
+### Changed
+
+- Use the Culltivate name across the desktop app and packages. Existing
+  preferences, caches and saved reviews carry over.
+- Keep source folders open during copies and improve filmstrip scrolling on
+  macOS. Bundle GStreamer plugins in the Linux AppImage.
 
 ## 0.7.1.1 — Smooth-scrolling hotfix
 

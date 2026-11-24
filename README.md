@@ -27,6 +27,12 @@ name.
 [Workspace screenshot](docs/images/screenshot.jpg) ·
 [Annotated overview](docs/images/screenshot-annotated.png)
 
+## What's new in 0.8.0 — Auto-label and Immich sync
+
+Advanced AI can colour-code a shoot and explain why it preferred one frame
+over another. The rundown at the end of the filmstrip shows how much of the
+folder you have viewed and rated. See the [0.8.0 release notes](docs/releases/0.8.0.md).
+
 ### Ship back to Immich
 
 Albums received through Immicull's local bridge include an Immich asset mapping.
@@ -43,7 +49,7 @@ the Immich crop. Existing independent Immich edits are preserved. Ratings, flags
 and trash are not synced by this action. Normal folders retain the existing Ship
 workflow; turn off **Sync to Immich** to copy/move an imported album locally.
 
-## What's new in 0.7.1.1 — Smooth-scrolling hotfix
+### Previous release 0.7.1.1 — Smooth-scrolling hotfix
 
 - Fix blank filmstrip thumbnails after reference comparison by handling each
   wheel event once. High-resolution smooth scrolling retains fractional input.

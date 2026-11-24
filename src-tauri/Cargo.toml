@@ -1,6 +1,6 @@
 [package]
 name = "culltivate"
-version = "0.7.1+1"
+version = "0.8.0"
 description = "Culltivate — photo culling for macOS, Windows and Linux"
 authors = ["The OpenCull authors"]
 license = "GPL-3.0-or-later"
