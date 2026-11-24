@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
-use opencull_lib::ingest::{self, Item, Policy};
+use culltivate_lib::ingest::{self, Item, Policy};
 
 /// How many photos each timed copy takes.
 const RUN: usize = 40;

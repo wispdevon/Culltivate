@@ -9,7 +9,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use opencull_lib::{raw, scan};
+use culltivate_lib::{raw, scan};
 use rayon::prelude::*;
 
 fn main() {

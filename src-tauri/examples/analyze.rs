@@ -10,7 +10,7 @@ use std::io::Write;
 use std::path::Path;
 use std::time::Instant;
 
-use opencull_lib::{ai, faces, preview};
+use culltivate_lib::{ai, faces, preview};
 use rayon::prelude::*;
 
 fn main() {

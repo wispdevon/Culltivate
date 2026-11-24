@@ -1,6 +1,6 @@
 # Try every Culltivate feature on macOS
 
-Share this link: https://github.com/wispdevon/OpenCull/tree/dev
+Share this link: https://github.com/wispdevon/Culltivate/tree/dev
 
 The `dev` branch already combines the approved feature branches across platforms. Do not merge branches by hand or use fork main for the combined preview. Experimental features are available in Settings and remain opt-in. The discarded mountain welcome-page demo is excluded.
 
@@ -10,8 +10,8 @@ Install Xcode Command Line Tools (`xcode-select --install`), Homebrew, Rust stab
 
 ```sh
 brew install jpeg-turbo pkgconf
-git clone --branch dev --single-branch https://github.com/wispdevon/OpenCull.git
-cd OpenCull
+git clone --branch dev --single-branch https://github.com/wispdevon/Culltivate.git
+cd Culltivate
 nvm install
 nvm use
 npm install --global npm@11.21.1

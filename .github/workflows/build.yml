@@ -92,7 +92,7 @@ jobs:
           OPENCULL_AI: cuda
         run: |
           cargo tree --manifest-path src-tauri/Cargo.toml --features cuda -e features > /tmp/opencull-features.txt
-          if grep -E 'opencull-cuda|ort feature "cuda"' /tmp/opencull-features.txt; then
+          if grep -E 'culltivate-cuda|ort feature "cuda"' /tmp/opencull-features.txt; then
             echo "CUDA leaked into the macOS dependency graph"
             exit 1
           fi

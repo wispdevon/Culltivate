@@ -496,7 +496,7 @@ npm run tauri build -- --debug --no-bundle
 ```
 
 ```bash
-./src-tauri/target/debug/opencull --selftest /path/to/a/folder/of/photos
+./src-tauri/target/debug/culltivate --selftest /path/to/a/folder/of/photos
 ```
 
 It never writes to the folder, and it leaves your settings as they were: its

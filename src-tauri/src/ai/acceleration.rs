@@ -28,7 +28,7 @@ fn detected() -> bool {
     #[cfg(all(feature = "cuda", target_os = "linux", target_arch = "x86_64"))]
     {
         static DETECTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *DETECTED.get_or_init(|| match opencull_cuda::detect() {
+        *DETECTED.get_or_init(|| match culltivate_cuda::detect() {
             Ok(()) => {
                 eprintln!("[ai] Automatic CUDA: compatible NVIDIA device and runtime detected");
                 true

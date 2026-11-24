@@ -18,8 +18,8 @@ The Interface bundle reproduces the application snapshot at `a1aa61c`; only its 
 ## Try a bundle
 
 ```sh
-git clone --branch ideas/ai-grouping --single-branch https://github.com/wispdevon/OpenCull.git
-cd OpenCull
+git clone --branch ideas/ai-grouping --single-branch https://github.com/wispdevon/Culltivate.git
+cd Culltivate
 npm ci
 npm run desktop
 ```
@@ -29,7 +29,7 @@ Replace the branch with the idea you want. Use a supported Node version (see `.n
 ## Merge into an upstream checkout
 
 ```sh
-git remote add wisp https://github.com/wispdevon/OpenCull.git
+git remote add wisp https://github.com/wispdevon/Culltivate.git
 git fetch wisp
 git merge wisp/ideas/ai-grouping
 ```
@@ -42,6 +42,6 @@ For separate review, merge GPU, then Ingest, then AI, then Interface. Each step 
 
 All four snapshots passed TypeScript and production frontend builds on Linux. GPU passed 31 frontend tests and 275 native tests; Ingest passed 69 and 296; AI passed 87 and 312; the full Interface passed 98 frontend tests and shares the validated AI native source. Each passed 11 desktop launcher checks. The AI subset also passed real NVIDIA CUDA/CPU-equivalence and MobileCLIP disk-cache tests. CUDA compilation used `--features turbo,cuda`.
 
-The curated intermediate subsets have not had macOS/Windows desktop runtime tests. Full-release cross-platform CI is separate; inspect the [release workflow](https://github.com/wispdevon/OpenCull/actions/workflows/build.yml) for its current status. See each branch's `BUNDLE.md` for detailed scope and test limits.
+The curated intermediate subsets have not had macOS/Windows desktop runtime tests. Full-release cross-platform CI is separate; inspect the [release workflow](https://github.com/wispdevon/Culltivate/actions/workflows/build.yml) for its current status. See each branch's `BUNDLE.md` for detailed scope and test limits.
 
 Each intermediate bundle also passed a native Linux Tauri debug desktop build with CUDA enabled and no installer bundle. The existing development executable was preserved. Browser checks exercised settings and verified narrow-window layouts in the Ingest and AI subsets at 320, 390, 768 and 1440 pixels.

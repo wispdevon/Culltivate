@@ -667,6 +667,50 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "914a755b7c2d4af2bdcff7ce1739e2db9a1b81a9b07123d8015786ae03c0980d"
 
 [[package]]
+name = "culltivate"
+version = "0.7.1+1"
+dependencies = [
+ "base64 0.22.1",
+ "culltivate-cuda",
+ "fast_image_resize",
+ "getrandom 0.3.4",
+ "jpeg-decoder",
+ "jpeg-encoder",
+ "memchr",
+ "memmap2",
+ "ndarray",
+ "ort",
+ "percent-encoding",
+ "png 0.18.1",
+ "rayon",
+ "regex",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-updater",
+ "tauri-plugin-window-state",
+ "trash",
+ "turbojpeg",
+ "webkit2gtk",
+ "xxhash-rust",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "culltivate-cuda"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "ort",
+]
+
+[[package]]
 name = "darling"
 version = "0.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2664,50 +2708,6 @@ dependencies = [
  "dunce",
  "is-wsl",
  "libc",
-]
-
-[[package]]
-name = "opencull"
-version = "0.7.1+1"
-dependencies = [
- "base64 0.22.1",
- "fast_image_resize",
- "getrandom 0.3.4",
- "jpeg-decoder",
- "jpeg-encoder",
- "memchr",
- "memmap2",
- "ndarray",
- "opencull-cuda",
- "ort",
- "percent-encoding",
- "png 0.18.1",
- "rayon",
- "regex",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "sha2",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-updater",
- "tauri-plugin-window-state",
- "trash",
- "turbojpeg",
- "webkit2gtk",
- "xxhash-rust",
- "zune-jpeg",
-]
-
-[[package]]
-name = "opencull-cuda"
-version = "0.1.0"
-dependencies = [
- "libloading",
- "ort",
 ]
 
 [[package]]

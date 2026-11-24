@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use opencull_lib::raw::{self, io::ReadAt};
+use culltivate_lib::raw::{self, io::ReadAt};
 use fast_image_resize as fr;
 
 fn ms(t: Instant) -> f64 {

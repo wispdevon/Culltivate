@@ -1,5 +1,5 @@
 //! Read-only native inference smoke test: OPENCULL_AI=cuda cargo run --features cuda --example ai_backend -- photo.jpg
-use opencull_lib::{ai, preview};
+use culltivate_lib::{ai, preview};
 fn main() -> Result<(), String> {
     let path = std::env::args().nth(1).ok_or("usage: ai_backend <photo.jpg or RAW>")?;
     let image = preview::decode_upright(std::path::Path::new(&path), u32::MAX)?;

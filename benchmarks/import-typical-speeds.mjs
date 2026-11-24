@@ -13,6 +13,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
 export const DEFAULT_DATABASE_PATH = path.join(HERE, "typical-speeds.json");
+const DATABASE_SOURCE_URL = "https://github.com/wispdevon/Culltivate/blob/main/benchmarks/typical-speeds.json";
+const LEGACY_DATABASE_SOURCE_URL = "https://github.com/wispdevon/OpenCull/blob/main/benchmarks/typical-speeds.json";
 export const DATABASE_SCHEMA_VERSION = 1;
 export const MAX_REPORTS = 100;
 const MAX_INPUT_FILE_BYTES = 10 * 1024 * 1024;
@@ -542,10 +544,7 @@ function validateDatabase(database, scoring, hardwareContract) {
   boundedString(database.version, { max: 40 });
   if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u.test(database.version)
     || database.version.split(".").some((part) => !Number.isSafeInteger(Number(part)))) fail("invalid_database");
-  let source;
-  try { source = new URL(database.sourceUrl); } catch { fail("invalid_database"); }
-  if (source.protocol !== "https:" || source.hostname !== "github.com"
-    || database.sourceUrl !== "https://github.com/wispdevon/OpenCull/blob/main/benchmarks/typical-speeds.json") fail("invalid_database");
+  if (![DATABASE_SOURCE_URL, LEGACY_DATABASE_SOURCE_URL].includes(database.sourceUrl)) fail("invalid_database");
   if (!Array.isArray(database.references) || !Array.isArray(database.systems)) fail("invalid_database");
   const referenceIds = new Set();
   const referenceCohorts = new Set();
@@ -743,7 +742,12 @@ export async function prepareImport({ reportValues, database, options }) {
   }
 
   const candidateReferences = newReference ? [...database.references, newReference] : database.references;
-  const candidateDatabase = { ...database, version: nextDatabaseVersion(database.version), references: candidateReferences };
+  const candidateDatabase = {
+    ...database,
+    version: nextDatabaseVersion(database.version),
+    sourceUrl: DATABASE_SOURCE_URL,
+    references: candidateReferences,
+  };
   const profile = publicProfile(first);
   const id = profileId(profile);
   if (knownDb.systemIds.has(id)) fail("duplicate_system_profile");

@@ -6,18 +6,18 @@ The seven feature branches start independently at upstream release 0.4.1. Each h
 
 | Change | Branch | Fork PR |
 |---|---|---|
-| Agent workflow | `docs/agent-workflow` | [#1](https://github.com/wispdevon/OpenCull/pull/1) |
-| Workspace controls | `feature/configurable-ui` | [#2](https://github.com/wispdevon/OpenCull/pull/2) |
-| Offline fonts | `feature/font-selection` | [#3](https://github.com/wispdevon/OpenCull/pull/3) |
-| Dark/light/18% grey | `feature/appearance-modes` | [#4](https://github.com/wispdevon/OpenCull/pull/4) |
-| XDG configuration | `feature/xdg-config` | [#5](https://github.com/wispdevon/OpenCull/pull/5) |
-| Cull before import | `feature/cull-before-ingest` | [#6](https://github.com/wispdevon/OpenCull/pull/6) |
-| Multi-card sources | `feature/multi-card-session` | [#7](https://github.com/wispdevon/OpenCull/pull/7) |
-| Video playback | `feature/video-culling` | [#8](https://github.com/wispdevon/OpenCull/pull/8) |
-| RapidRAW inspired design | `feature/rapidraw-theme` | [#10](https://github.com/wispdevon/OpenCull/pull/10) |
-| Precise card subfolders | `feature/ingest-subfolders` | [#11](https://github.com/wispdevon/OpenCull/pull/11) |
-| Larger headings and review guidance | `feature/ui-changes` | [#12](https://github.com/wispdevon/OpenCull/pull/12) |
-| Default and remembered views | `feature/view-mode-preferences` | [#13](https://github.com/wispdevon/OpenCull/pull/13) |
+| Agent workflow | `docs/agent-workflow` | [#1](https://github.com/wispdevon/Culltivate/pull/1) |
+| Workspace controls | `feature/configurable-ui` | [#2](https://github.com/wispdevon/Culltivate/pull/2) |
+| Offline fonts | `feature/font-selection` | [#3](https://github.com/wispdevon/Culltivate/pull/3) |
+| Dark/light/18% grey | `feature/appearance-modes` | [#4](https://github.com/wispdevon/Culltivate/pull/4) |
+| XDG configuration | `feature/xdg-config` | [#5](https://github.com/wispdevon/Culltivate/pull/5) |
+| Cull before import | `feature/cull-before-ingest` | [#6](https://github.com/wispdevon/Culltivate/pull/6) |
+| Multi-card sources | `feature/multi-card-session` | [#7](https://github.com/wispdevon/Culltivate/pull/7) |
+| Video playback | `feature/video-culling` | [#8](https://github.com/wispdevon/Culltivate/pull/8) |
+| RapidRAW inspired design | `feature/rapidraw-theme` | [#10](https://github.com/wispdevon/Culltivate/pull/10) |
+| Precise card subfolders | `feature/ingest-subfolders` | [#11](https://github.com/wispdevon/Culltivate/pull/11) |
+| Larger headings and review guidance | `feature/ui-changes` | [#12](https://github.com/wispdevon/Culltivate/pull/12) |
+| Default and remembered views | `feature/view-mode-preferences` | [#13](https://github.com/wispdevon/Culltivate/pull/13) |
 
 The design and subfolder branches also start directly from upstream. The UI
 branch starts from `feature/cull-before-ingest`, because its instruction text
@@ -69,7 +69,7 @@ pending card selection was preserved.
   Linux target configuration. macOS uses its native app-config location,
   asset-protocol video playback, and `turbo-system` JPEG feature. macOS setup/CI
   now explicitly installs Homebrew `jpeg-turbo` and `pkgconf`. Native macOS
-  verification is tracked by [the cross-platform run](https://github.com/wispdevon/OpenCull/actions/runs/38796608300);
+  verification is tracked by [the cross-platform run](https://github.com/wispdevon/Culltivate/actions/runs/38796608300);
   it was still in progress when the local desktop development session opened.
 - Toolchain: Node 22.23.3, npm 11.21.1. Clean `npm ci`, then `npm run check`: 46 frontend tests, frontend production build, and 283 Rust library tests pass on the combined branch. Fork main separately passes its 31 frontend tests, production build, and 268 Rust tests.
 - Desktop: `npm run build:desktop -- --debug --no-bundle` succeeds on Linux with libjpeg-turbo enabled.
@@ -136,16 +136,16 @@ Existing panel defaults remain unchanged. These are personal values; standalone 
 
 The actual OpenCull WebKit process (not an isolated WebGL probe) was observed using the RTX 3060 Ti with a 311 MiB graphics allocation while rendering real RAW previews. No failed previews were found in the inspected sample. This uses FORCE_SHM/DISABLE_GBM presentation, keeping hardware compositing enabled. The broad WEBKIT_DISABLE_DMABUF_RENDERER flag is cleared only for this opt-in profile. Native Linux desktop is running via npm run dev:desktop:nvidia. GPU acceleration does not imply CPU image decoding or AI inference has moved to GPU.
 
-Additional feature PRs: [Wisp theme](https://github.com/wispdevon/OpenCull/pull/19), [resizable stack strips](https://github.com/wispdevon/OpenCull/pull/20), [NVIDIA rendering](https://github.com/wispdevon/OpenCull/pull/21). Wisp depends on the RapidRAW preset infrastructure; the resize and NVIDIA branches start from upstream. The combined macOS dev-startup smoke at source fb2a83a passed; the final pre-CUDA combined run at 790b38b passed macOS tests, desktop development startup and build ([run](https://github.com/wispdevon/OpenCull/actions/runs/38804193750)).
+Additional feature PRs: [Wisp theme](https://github.com/wispdevon/Culltivate/pull/19), [resizable stack strips](https://github.com/wispdevon/Culltivate/pull/20), [NVIDIA rendering](https://github.com/wispdevon/Culltivate/pull/21). Wisp depends on the RapidRAW preset infrastructure; the resize and NVIDIA branches start from upstream. The combined macOS dev-startup smoke at source fb2a83a passed; the final pre-CUDA combined run at 790b38b passed macOS tests, desktop development startup and build ([run](https://github.com/wispdevon/Culltivate/actions/runs/38804193750)).
 
 
 ## Shared dev branch and CUDA trial
 
 - The remote integration branch was renamed to `dev` for cross-platform testing. Fork `main` receives the approved combined work; all 20 feature branch heads were retained during the rename. The discarded mountain demo remains excluded.
-- The `dev` README clones `wispdevon/OpenCull` with `--branch dev`. The `main` README uses a normal clone of the same fork without a branch flag.
+- The `dev` README clones `wispdevon/Culltivate` with `--branch dev`. The `main` README uses a normal clone of the same fork without a branch flag.
 - The combined branch passes 61 frontend tests, TypeScript/Vite build, two launcher platform guards and 289 Rust library tests with the ordinary CPU build.
 - CUDA is an optional Linux x86_64 dependency, excluded on macOS/Windows/ARM even when its Cargo feature is requested. macOS dependency-graph inspection confirmed no CUDA crate/provider feature; CI additionally tests this on macOS.
 - Native CUDA test: four concurrent callers share four model sessions; all four models match CPU within the stated tolerance at batches one and eight. A real-photo native analysis used all four CUDA sessions; a separate process with no visible GPU successfully retried on CPU.
 - Requested-size device-arena growth saved about 8% of sampled peak VRAM, with no meaningful system-RAM reduction. Workspace changes and explicit reusable GPU input buffers were omitted after measurement. See [experiment](../CUDA-BENCHMARK.md) and [trial requirements/commands](../CUDA-TRIAL.md).
 - The standalone CUDA branch passed a debug desktop build and its 269 Rust/31 frontend tests. The combined CUDA debug desktop build and native concurrent GPU comparison also passed. The latest main CI reports its exact source commit; local checks cannot verify an Intel Mac or Windows NVIDIA runtime.
-- [CUDA feature PR](https://github.com/wispdevon/OpenCull/pull/22). The CUDA launcher is independent from the Linux NVIDIA renderer profile; normal launches remain CPU inference.
+- [CUDA feature PR](https://github.com/wispdevon/Culltivate/pull/22). The CUDA launcher is independent from the Linux NVIDIA renderer profile; normal launches remain CPU inference.

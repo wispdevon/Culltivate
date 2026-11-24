@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.7.1+1",
   "license": "GPL-3.0-or-later",
-  "repository": "github:NatePhotos/OpenCull",
+  "repository": "github:wispdevon/Culltivate",
   "type": "module",
   "scripts": {
     "dev": "node scripts/check-node.mjs && vite",

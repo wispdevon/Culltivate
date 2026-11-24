@@ -6,8 +6,8 @@
 
 use std::path::Path;
 
-use opencull_lib::embed;
-use opencull_lib::xmp::Marks;
+use culltivate_lib::embed;
+use culltivate_lib::xmp::Marks;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

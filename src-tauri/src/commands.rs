@@ -110,7 +110,7 @@ fn accept_grouping_epoch(current: &mut (u64, u64), requested: (u64, u64)) -> boo
 
 /// How the app was started, read once from its command line.
 ///
-///     opencull /path/to/folder           opens that folder straight away
+///     culltivate /path/to/folder           opens that folder straight away
 ///     opencull --selftest /path/to/folder
 ///
 /// The second runs the whole app with no window on screen — opens the folder,

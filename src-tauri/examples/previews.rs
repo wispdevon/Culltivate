@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use opencull_lib::{faces, preview};
+use culltivate_lib::{faces, preview};
 use rayon::prelude::*;
 
 fn main() {

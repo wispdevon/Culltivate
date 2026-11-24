@@ -10,8 +10,8 @@
 use std::io::Write;
 use std::path::Path;
 
-use opencull_lib::ai::{self, series, store::Record};
-use opencull_lib::{burst, raw};
+use culltivate_lib::ai::{self, series, store::Record};
+use culltivate_lib::{burst, raw};
 use rayon::prelude::*;
 
 fn main() {

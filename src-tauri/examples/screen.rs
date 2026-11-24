@@ -7,7 +7,7 @@
 
 use std::time::Instant;
 
-use opencull_lib::preview::{self, Tier};
+use culltivate_lib::preview::{self, Tier};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -16,7 +16,7 @@ fn main() {
     let mut files: Vec<_> = std::fs::read_dir(folder).expect("read the folder").flatten().map(|e| e.path()).filter(|p| !p.file_name().unwrap().to_string_lossy().starts_with('.')).collect();
     files.sort();
     let (mut lifted, mut made, mut sizes) = (Vec::new(), Vec::new(), Vec::new());
-    for path in files.iter().filter(|p| opencull_lib::raw::is_jpeg(p) || opencull_lib::raw::is_raw(p)).take(limit) {
+    for path in files.iter().filter(|p| culltivate_lib::raw::is_jpeg(p) || culltivate_lib::raw::is_raw(p)).take(limit) {
         let t = Instant::now();
         let stored = preview::lift_screen(path).ok().flatten().is_some();
         let Ok(r) = preview::render(path, Tier::Screen) else { continue };

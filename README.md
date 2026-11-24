@@ -4,7 +4,7 @@
 
 Private, fast photo culling for photographers.
 
-[Download](https://github.com/wispdevon/OpenCull/releases/latest) ·
+[Download](https://github.com/wispdevon/Culltivate/releases/latest) ·
 [Run from source](#try-this-fork) ·
 [How it works](docs/HOW-IT-WORKS.md) ·
 [License](LICENSE) ·
@@ -19,6 +19,10 @@ downloaded only when you request it; photos are never uploaded.
 This repository is Wisp's fork of [OpenCull by NatePhotos](https://github.com/NatePhotos/OpenCull).
 The combined development version is on `dev`; the upstream releases contain
 the original application, not this fork's additions.
+
+Culltivate keeps the existing application ID and storage paths so preferences,
+saved reviews, and caches carry over from installations that used the OpenCull
+name.
 
 [Workspace screenshot](docs/images/screenshot.jpg) ·
 [Annotated overview](docs/images/screenshot-annotated.png)
@@ -91,8 +95,8 @@ installers; macOS and Windows were not tested for this hotfix.
 Clone this fork and start the desktop app:
 
 ```sh
-git clone https://github.com/wispdevon/OpenCull.git
-cd OpenCull
+git clone https://github.com/wispdevon/Culltivate.git
+cd Culltivate
 nvm install
 nvm use
 npm install --global npm@11.21.1
@@ -293,11 +297,11 @@ model credits and their licenses.
 Original project and maintainer: [NatePhotos](https://github.com/NatePhotos/OpenCull)
 · [Instagram](https://www.instagram.com/natephotos.ny) ·
 [email](mailto:natephotos.ny@gmail.com). For issues and feature requests in
-this fork, use [wispdevon/OpenCull issues][issues-url].
+this fork, use [wispdevon/Culltivate issues][issues-url].
 
 <p align="right"><a href="#readme-top">Back to top</a></p>
 
-[issues-url]: https://github.com/wispdevon/OpenCull/issues
+[issues-url]: https://github.com/wispdevon/Culltivate/issues
 [Tauri-badge]: https://img.shields.io/badge/Tauri-24C8D8?style=for-the-badge&logo=tauri&logoColor=white
 [Tauri-url]: https://tauri.app
 [Rust-badge]: https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white

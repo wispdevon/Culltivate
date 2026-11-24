@@ -2,7 +2,7 @@
 //!
 //! Usage: `cargo run --example benchmark_app -- quick [report.json]`
 
-use opencull_lib::benchmark::{benchmark_start, benchmark_status, RunState};
+use culltivate_lib::benchmark::{benchmark_start, benchmark_status, RunState};
 use std::{env, error::Error, fs::OpenOptions, io::Write, path::PathBuf, thread, time::Duration};
 
 fn main() {

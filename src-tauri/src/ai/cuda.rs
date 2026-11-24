@@ -53,7 +53,7 @@ fn start() -> Result<SyncSender<Job>, String> {
     // Bound queued work so GPU memory use does not grow with parallel callers.
     let (send, receive) = mpsc::sync_channel::<Job>(1);
     std::thread::Builder::new()
-        .name("opencull-cuda".into())
+        .name("culltivate-cuda".into())
         .spawn(move || {
             let mut sessions = HashMap::<String, Session>::new();
             for job in receive {
@@ -64,7 +64,7 @@ fn start() -> Result<SyncSender<Job>, String> {
                             sessions.entry(key.clone())
                         {
                             let builder = onnx::builder()?
-                                .with_execution_providers([opencull_cuda::provider()])
+                                .with_execution_providers([culltivate_cuda::provider()])
                                 .map_err(|e| e.to_string())?;
                             // YuNet and scoring models run wholly on CUDA. YOLO opts
                             // into CPU placement for nodes unsupported by the CUDA EP.
@@ -212,7 +212,7 @@ pub(super) fn run_isolated(
             let key = (bytes.as_ptr() as usize, allow_cpu_ep_fallback);
             if !sessions.contains_key(&key) {
                 let builder = onnx::builder()?
-                    .with_execution_providers([opencull_cuda::provider()])
+                    .with_execution_providers([culltivate_cuda::provider()])
                     .map_err(|error| error.to_string())?;
                 let mut builder = if allow_cpu_ep_fallback {
                     builder
@@ -286,7 +286,7 @@ mod tests {
         assert!(acceleration::enabled(), "set OPENCULL_AI=cuda");
         let model = include_bytes!("../../models/finder.onnx");
         let path = std::env::temp_dir().join(format!(
-            "opencull-cuda-file-model-{}.onnx",
+            "culltivate-cuda-file-model-{}.onnx",
             std::process::id()
         ));
         std::fs::write(&path, model).unwrap();

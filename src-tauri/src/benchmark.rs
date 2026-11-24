@@ -2231,7 +2231,7 @@ fn gpu_vendor() -> Option<String> {
     {
         #[cfg(all(feature = "cuda", target_arch = "x86_64"))]
         if ai::acceleration::requested() {
-            if let Ok(name) = opencull_cuda::device_name() {
+            if let Ok(name) = culltivate_cuda::device_name() {
                 return Some(name);
             }
         }

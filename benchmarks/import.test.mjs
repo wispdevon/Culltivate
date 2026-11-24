@@ -29,7 +29,7 @@ const BASE_OPTIONS = {
   createReference: true,
   publishApproved: false,
 };
-const SOURCE_URL = "https://github.com/wispdevon/OpenCull/blob/main/benchmarks/typical-speeds.json";
+const SOURCE_URL = "https://github.com/wispdevon/Culltivate/blob/main/benchmarks/typical-speeds.json";
 
 function emptyDatabase() {
   return {
@@ -41,6 +41,15 @@ function emptyDatabase() {
     systems: [],
   };
 }
+
+test("accepts a database saved before the repository rename and updates its source URL", async () => {
+  const database = {
+    ...emptyDatabase(),
+    sourceUrl: "https://github.com/wispdevon/OpenCull/blob/main/benchmarks/typical-speeds.json",
+  };
+  const result = await prepareImport({ reportValues: reports(), database, options: BASE_OPTIONS });
+  assert.equal(result.database.sourceUrl, SOURCE_URL);
+});
 
 function makeReport(run, options = {}) {
   const gpu = options.gpu ?? false;

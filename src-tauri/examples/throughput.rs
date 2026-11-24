@@ -9,11 +9,11 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::Instant;
 
-use opencull_lib::cache::Cache;
-use opencull_lib::pool::Priority;
-use opencull_lib::preview::Tier;
-use opencull_lib::scan;
-use opencull_lib::serve::{Previews, Wanted};
+use culltivate_lib::cache::Cache;
+use culltivate_lib::pool::Priority;
+use culltivate_lib::preview::Tier;
+use culltivate_lib::scan;
+use culltivate_lib::serve::{Previews, Wanted};
 
 fn run(previews: &Previews, images: &[scan::Scanned], tier: Tier, label: &str) {
     run_at(previews, images, tier, Priority::Soon, label)

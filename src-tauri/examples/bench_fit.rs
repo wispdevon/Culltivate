@@ -23,7 +23,7 @@ mod compare {
     use std::path::Path;
     use std::time::Instant;
 
-    use opencull_lib::raw::{self, io::ReadAt};
+    use culltivate_lib::raw::{self, io::ReadAt};
 
     fn best(mut f: impl FnMut() -> usize) -> (f64, usize) {
         let mut size = 0;

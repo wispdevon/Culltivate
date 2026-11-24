@@ -48,7 +48,7 @@ import { compactWorkload, interpretStage } from "@/lib/performance-interpretatio
 import typicalSpeeds from "../../benchmarks/typical-speeds.json";
 import hardwareSpecifications from "../../benchmarks/hardware-specifications.json";
 
-const HARDWARE_REFERENCE_URL = "https://github.com/wispdevon/OpenCull/blob/main/benchmarks/README.md";
+const HARDWARE_REFERENCE_URL = "https://github.com/wispdevon/Culltivate/blob/main/benchmarks/README.md";
 const HARDWARE_CATALOGUE = hardwareSpecifications as HardwareCatalogue;
 const UNKNOWN_HARDWARE: HardwareIdentity = { cpuModel: null, gpuModel: null, installedMemoryMb: null };
 
