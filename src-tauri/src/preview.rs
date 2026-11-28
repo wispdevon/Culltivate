@@ -221,6 +221,34 @@ pub fn grouping_pixels(path: &Path, version: &str, cache: &crate::cache::Cache) 
     decode_upright(path, 512)
 }
 
+/// Splits the native portrait workload into its pixel-processing stages.
+#[cfg(test)]
+pub(crate) fn profile_portrait(path: &Path, fit: Option<u32>) -> Result<([f64; 5], (u32, u32)), String> {
+    let millis = |start: Instant| start.elapsed().as_secs_f64() * 1_000.0;
+    let started = Instant::now();
+    let src = FileSource::open(path).map_err(|e| e.to_string())?;
+    let probe = raw::probe_source(&src);
+    let setup = millis(started);
+    let started = Instant::now();
+    let target = fit.map_or(6000, |edge| (edge as f64 * FIT_TOLERANCE) as u32);
+    let pixels = decode_embedded(&src, &probe, target)?;
+    let decode = millis(started);
+    let started = Instant::now();
+    let long = pixels.width.max(pixels.height) as f64;
+    let pixels = match fit {
+        Some(edge) if long > edge as f64 * FIT_SLACK => shrink_to(pixels, edge)?,
+        _ => pixels,
+    };
+    let resize = millis(started);
+    let started = Instant::now();
+    let pixels = orient(pixels, probe.orientation);
+    let orientation = millis(started);
+    let size = (pixels.width, pixels.height);
+    let started = Instant::now();
+    std::hint::black_box(encode(pixels, FIT_QUALITY)?);
+    Ok(([setup, decode, resize, orientation, millis(started)], size))
+}
+
 /// Encodes pixels as a JPEG. For tools that save what they cut out.
 pub fn encode_jpeg(rgb: Vec<u8>, width: u32, height: u32, quality: u8) -> Result<Vec<u8>, String> {
     encode(Pixels { data: rgb, width, height, icc: None }, quality).map(|r| r.bytes)

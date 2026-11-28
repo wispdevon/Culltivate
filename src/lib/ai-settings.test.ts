@@ -51,6 +51,9 @@ function resetStore(photos = [photo(0), photo(1), photo(2), photo(3)]) {
     embedInJpeg: false,
     flagFilter: "all",
     ratingFilter: null,
+    motionBlurFilter: false,
+    aiMotionBlur: false,
+    autoRateMotionBlur: false,
     colorFilters: new Set(),
     undoStack: [],
     redoStack: [],
@@ -61,6 +64,41 @@ describe("AI grouping controls", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     resetStore();
+  });
+
+  it("scans outward in display order, skipping videos and breaking ties toward the start", () => {
+    const scan = vi.spyOn(api, "aiScan").mockResolvedValue(undefined);
+    vi.spyOn(api, "aiStop").mockResolvedValue(undefined);
+    const photos = [photo(0), { ...photo(1), path: "/photos/clip.MOV" }, photo(2), photo(3), photo(4)];
+    resetStore(photos);
+    useStore.setState({ order: [3, 4, 0, 1, 2], current: 0 });
+    scanFolder(1, false)?.();
+    expect(scan.mock.calls[0][1]).toEqual([0, 4, 3, 2]);
+    useStore.setState({ current: -1 });
+    scanFolder(1, false)?.();
+    expect(scan.mock.calls[1][1]).toEqual([3, 4, 0, 2]);
+  });
+
+  it("keeps the same view when analysis cannot change a marks filter", () => {
+    resetStore([photo(0), photo(1, 0, "pick")]);
+    const view = [1];
+    useStore.setState({ view, flagFilter: "picks", motionBlurFilter: false, autoRateMotionBlur: false });
+    useStore.getState().addAnalysis([{ index: 0, ...result() }]);
+    expect(useStore.getState().view).toBe(view);
+  });
+
+  it("updates the motion-blur filter as results arrive", () => {
+    useStore.setState({ view: [], motionBlurFilter: true, aiMotionBlur: true, autoRateMotionBlur: false });
+    useStore.getState().addAnalysis([{ index: 1, ...result(), motionBlur: 1 }]);
+    expect(useStore.getState().view).toEqual([1]);
+  });
+
+  it("refilters the view after AI automatically marks an unrated photo", () => {
+    vi.spyOn(api, "setMarks").mockResolvedValue(undefined);
+    useStore.setState({ ratingFilter: 0, motionBlurFilter: false, aiMotionBlur: true, autoRateMotionBlur: true });
+    useStore.getState().addAnalysis([{ index: 1, ...result(), motionBlur: 1 }]);
+    expect(useStore.getState().photos[1]).toMatchObject({ rating: 1, flag: "reject" });
+    expect(useStore.getState().view).toEqual([0, 2, 3]);
   });
 
   it("persists MobileCLIP preferences", () => {

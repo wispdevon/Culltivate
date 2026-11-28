@@ -342,3 +342,72 @@ macOS/Windows packages and the existing platform/publication choice.
 After explicit user authorization, GitHub published v0.7.0 at 2026-10-18T15:35:08Z and marked it latest. All six attached asset sizes and SHA-256 digests match the verified local staging files. Published v0.6.1 and v0.5.0 remain present with seven installer assets each. The published tag remains at `996862455416d08a65b3ce3b2ebcc10e96eda2d8`; post-release bookkeeping does not move it.
 
 macOS/Windows packages remain pending, and the release notes retain the GitHub release-list and anonymous-access limitations. No automatic-update feed is configured.
+
+## 0.8.0 large-shoot AI checkpoints and cold portrait previews
+
+Measured on 2026-11-28 on Linux x86_64, AMD Ryzen 5 7500F, with a debug
+turbo-jpeg build and the fixture caches on the local filesystem.
+
+### AI result cache
+
+The checkpoint example generates one to three face records per photo. Each
+trial starts with a fresh result cache, checkpoints every 150 photos, and
+reopens the same shoot. Five trials per workload used the same fixture and
+build features for the full-JSON writer at `621bbae` and for the journal.
+The two executables ran sequentially after the builds completed. This
+isolates result-cache work from model inference and fingerprint writes.
+
+| Records | Source folders | Checkpoint p50 before → after | Checkpoint p95 before → after | Result bytes written before → after | Warm reopen before → after |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 1 | 3.54 → 0.19 ms | 6.61 → 0.21 ms | 2,410,932 → 582,775 | 5.52 → 2.02 ms |
+| 1,000 | 4 | 6.71 → 0.41 ms | 13.38 → 0.46 ms | 4,896,585 → 1,183,550 | 11.73 → 4.36 ms |
+| 10,000 | 1 | 44.81 → 0.20 ms | 89.18 → 0.28 ms | 198,498,492 → 5,829,775 | 69.04 → 22.27 ms |
+| 10,000 | 4 | 80.31 → 0.41 ms | 191.90 → 0.46 ms | 403,146,885 → 11,839,550 | 163.66 → 47.41 ms |
+
+Times are medians across the five trials for each statistic. At 10,000
+records the individual checkpoint p95s ranged from 84.68–94.16 ms before
+and 0.25–0.29 ms after for one source, and from 171.60–200.01 ms before and
+0.42–0.59 ms after for four sources. The old save held the scan results lock
+through the checkpoint operation. The journal writes outside that lock.
+Fully cached runs previously did a final rewrite that took 111 ms for one
+10,000-photo source and 226 ms for four sources, at the median. The new
+writer performs zero disk writes on these warm reopens. The checkpoint
+and reopen changes passed the 30% p95 reduction and warm-reopen gates.
+
+Run the journal measurement with:
+
+```sh
+cargo run --locked --manifest-path src-tauri/Cargo.toml --features turbo \
+  --example bench_ai_checkpoint
+```
+
+CSV columns are record count, source-folder count, trial, checkpoint p50
+and p95 in milliseconds, checkpoint bytes written, warm reopen milliseconds,
+and warm checkpoint milliseconds.
+
+### Portrait previews
+
+The native Thorough suite completed 30 stages with no failures. It measured
+43.26 ms for a cold landscape Fit preview, 0.030 ms for a warm Fit cache
+read, and 153.63 ms for a full portrait decode including orientation
+(medians, 24 samples each).
+
+The isolated portrait profile used the same generated 6000 × 4000 JPEG
+texture with EXIF orientation 6. It captured 24 samples after three
+warm-ups per size. OS file caches were left in place.
+
+| Portrait workload | Open and probe | Extract and decode | Resize | Orientation | JPEG encode |
+|---|---:|---:|---:|---:|---:|
+| Full RGB | 0.03 ms | 40.63 ms | 0.00 ms | 66.17 ms | 37.67 ms |
+| Fit(2400) | 0.03 ms | 36.33 ms | 0.00 ms | 9.97 ms | 5.12 ms |
+
+The full RGB encode is a separate measurement. Full-tier display hands
+off JPEG bytes, and full RGB analysis uses the decoded pixels directly.
+Decode accounts for most of the Fit preview time. The 2400 request used a
+decoder scale within the existing tolerance, so the resize stage did no
+work. Preview rendering is unchanged in this pass.
+
+```sh
+cargo test --locked --manifest-path src-tauri/Cargo.toml --features turbo \
+  --lib portrait_stage_profile -- --ignored --nocapture
+```

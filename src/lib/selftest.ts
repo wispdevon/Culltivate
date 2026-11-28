@@ -303,18 +303,32 @@ export async function runSelfTest(folder: string): Promise<void> {
     // Face analysis, through the same route the app uses: two dozen photos,
     // then the same again, which must come back from memory.
     {
-      const some = s().order.slice(0, 24);
+      const some = s().order.filter((i) => !isVideo(s().photos[i].path)).slice(0, 24);
       const seen = new Map<number, { faces: number; score: number | null }>();
       const whole = new Map<number, AiResult>();
       const basic = new Map<number, AiResult>();
       let bad = "";
-      const scan = (advanced = true) =>
+      let cached = 0;
+      const scan = (advanced = true, exerciseView = false) =>
         new Promise<number>((resolve, reject) => {
           const began = performance.now();
           api
             .aiScan(s().session!.id, some, advanced, false, (e) => {
               if (e.type === "done") return resolve(performance.now() - began);
-              if (e.type === "cache") return;
+              if (e.type === "cache") {
+                cached = e.cached;
+                return;
+              }
+              if (exerciseView) {
+                const { flagFilter, view, current, anchor } = s();
+                s().setFlagFilter("unflagged");
+                const filtered = s().view;
+                s().next();
+                if (filtered.length > 0 && !filtered.includes(s().current)) bad = "navigation left the filtered view during analysis";
+                s().addAnalysis(e.items);
+                if (!s().motionBlurFilter && s().view !== filtered) bad = "an AI batch rebuilt a marks-only filtered view";
+                useStore.setState({ flagFilter, view, current, anchor });
+              }
               for (const item of e.items) {
                 if (!advanced) {
                   basic.set(item.index, item);
@@ -330,15 +344,38 @@ export async function runSelfTest(folder: string): Promise<void> {
             })
             .catch(reject);
         });
-      const first = await scan();
+      const first = await scan(true, true);
       const found = [...seen.values()];
       const again = await scan();
+      if (cached < some.length) throw new Error("the completed analysis was not restored from disk");
       say(
         `faces: ${found.length} photos analysed in ${(first / 1000).toFixed(1)} s (${Math.round(first / found.length)} ms each); ${found.reduce((n, f) => n + f.faces, 0)} faces, ${found.filter((f) => f.faces > 0).length} photos with any; the same again from memory in ${Math.round(again)} ms`,
       );
       if (found.length !== some.length) throw new Error(`face analysis returned ${found.length} of ${some.length} photos`);
       if (bad) throw new Error(bad);
+      say("AI scan: navigation and marks filtering passed while native analysis batches arrived");
       if (again > first / 3 && again > 300) throw new Error("a second analysis was not served from memory");
+      const { includeSubfolders, fileKinds } = s().session!;
+      const reopened = await api.openFolder(folder, includeSubfolders, fileKinds, true);
+      try {
+        const sampled = new Set(some.map((index) => s().photos[index].path));
+        const indices = reopened.images.flatMap((image, index) => sampled.has(image.path) ? [index] : []);
+        let restored = 0;
+        let work = -1;
+        await api.aiScan(reopened.session, indices, true, false, (event) => {
+          if (event.type === "cache") {
+            restored = event.cached;
+            work = event.pending;
+          }
+        });
+        await until(() => work >= 0, "reopened AI cache status", 5_000);
+        if (indices.length !== some.length || restored !== indices.length || work !== 0) {
+          throw new Error("a newly opened session did not reuse all sampled AI records");
+        }
+        say("AI cache: reopened folder without rerunning inference on the sampled photos");
+      } finally {
+        await api.closeFolder(reopened.session);
+      }
       // The same photos by the rules of the last release: found in the same
       // places, kept in a memory of their own, and no face given a state.
       const byBasic = await scan(false);

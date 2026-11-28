@@ -1541,7 +1541,11 @@ export const useStore = create<Store>((set, get) => {
         if (ai[index] === undefined) fresh += 1;
         ai[index] = result;
       }
-      set({ ai, aiDone: s.aiDone + fresh, view: filtered(s.order, s.photos, { ...s, ai }) });
+      set({
+        ai,
+        aiDone: s.aiDone + fresh,
+        ...(s.motionBlurFilter ? { view: filtered(s.order, s.photos, { ...s, ai }) } : {}),
+      });
       get().rateMotionBlur();
       compareRuns(items.map((item) => item.index));
     },

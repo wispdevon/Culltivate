@@ -2265,6 +2265,34 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "local performance measurement"]
+    fn portrait_stage_profile() {
+        let progress = Progress::new(String::new(), Arc::new(AtomicBool::new(false)), Instant::now() + Duration::from_secs(120));
+        let workspace = TempRun::new("portrait-stage-profile").unwrap();
+        let path = workspace.root.join("portrait.jpg");
+        std::fs::write(&path, make_textured_jpeg(6000, 4000, 6, &progress).unwrap()).unwrap();
+        for fit in [None, Some(2400)] {
+            println!("{}", if fit.is_some() { "Fit(2400)" } else { "Full RGB and separate encode" });
+            let mut samples: [Vec<f64>; 5] = Default::default();
+            for run in 0..27 {
+                let (times, (width, height)) = preview::profile_portrait(&path, fit).unwrap();
+                assert!(height > width);
+                if fit.is_none() { assert_eq!((width, height), (4000, 6000)); }
+                if run >= 3 {
+                    for (values, value) in samples.iter_mut().zip(times) {
+                        values.push(value);
+                    }
+                }
+            }
+            let labels = ["open and probe", "extract and decode", "resize", "orientation", "JPEG encode"];
+            for (label, values) in labels.into_iter().zip(&mut samples) {
+                values.sort_by(f64::total_cmp);
+                println!("{label}: median {:.3} ms, p95 {:.3} ms", (values[11] + values[12]) / 2.0, values[22]);
+            }
+        }
+    }
+
+    #[test]
     fn report_contract_serializes_camel_case_and_lowercase_states() {
         let value = serde_json::to_value(Status::default()).unwrap();
         assert_eq!(value["runId"], serde_json::Value::Null);

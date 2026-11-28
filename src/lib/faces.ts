@@ -25,7 +25,15 @@ export function scanFolder(session: number, advanced: boolean, motionBlur = fals
   if (photos.length === 0) return;
   const scene = advanced && useStore.getState().aiMobileClipGrouping;
   const here = Math.max(0, order.indexOf(current));
-  const nearest = order.map((index, place) => ({ index, far: Math.abs(place - here) })).sort((a, b) => a.far - b.far).map((o) => o.index).filter((i) => !isVideo(photos[i].path));
+  const nearest: number[] = [];
+  const add = (index: number | undefined) => {
+    if (index !== undefined && !isVideo(photos[index].path)) nearest.push(index);
+  };
+  add(order[here]);
+  for (let distance = 1; here - distance >= 0 || here + distance < order.length; distance++) {
+    add(order[here - distance]);
+    add(order[here + distance]);
+  }
 
   useStore.setState({ aiRunning: true, aiCached: 0, aiPending: null, aiMotionPending: 0 });
   // A scan that has been stopped may still have answers on their way.

@@ -5,10 +5,10 @@
 //! again unless a photo changes — or the models do, in which case everything
 //! remembered is from a different judge and is not used.
 
-use std::collections::HashMap;
-use std::io::Write;
+use std::collections::{HashMap, HashSet};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, RwLock};
 
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_128;
@@ -189,7 +189,7 @@ type Entry = (String, Record);
 #[derive(Clone)]
 pub struct Store {
     dir: PathBuf,
-    writer: std::sync::Arc<std::sync::Mutex<()>>,
+    epoch: Arc<RwLock<u64>>,
     /// The face prints of the same photos, kept beside their records.
     pub prints: PrintStore,
     /// Their scene prints, for grouping photos taken of the same scene.
@@ -199,7 +199,7 @@ pub struct Store {
 impl Store {
     pub fn new(dir: PathBuf) -> Self {
         if let Err(error) = std::fs::create_dir_all(&dir) { eprintln!("[ai-cache] cannot create {}: {error}", dir.display()); }
-        Self { writer: Default::default(), prints: PrintStore::new(dir.clone()), scenes: SceneStore::new(dir.clone()), dir }
+        Self { epoch: Default::default(), prints: PrintStore::new(dir.clone()), scenes: SceneStore::new(dir.clone()), dir }
     }
 
     fn file_for(&self, folder: &Path, rules: Rules, face_finder: FaceFinder) -> PathBuf {
@@ -214,9 +214,24 @@ impl Store {
     }
 
     pub fn load_with_finder(&self, folder: &Path, rules: Rules, face_finder: FaceFinder) -> HashMap<String, Entry> {
-        let Some(values) = std::fs::read(self.file_for(folder, rules, face_finder)).ok().and_then(|bytes| serde_json::from_slice::<HashMap<String, serde_json::Value>>(&bytes).ok()) else { return HashMap::new(); };
-        // One damaged entry must not discard a whole shoot's good analysis.
-        values.into_iter().filter_map(|(path, value)| serde_json::from_value(value).ok().map(|entry| (path, entry))).collect()
+        let snapshot = self.file_for(folder, rules, face_finder);
+        let mut known: HashMap<String, Entry> = std::fs::read(&snapshot).ok()
+            .and_then(|bytes| serde_json::from_slice::<HashMap<String, serde_json::Value>>(&bytes).ok())
+            .into_iter().flatten()
+            .filter_map(|(path, value)| serde_json::from_value(value).ok().map(|entry| (path, entry)))
+            .collect();
+        if let Ok(bytes) = std::fs::read(snapshot.with_extension("jsonl")) {
+            if known.is_empty() {
+                replay_records(&bytes, &mut known);
+            } else {
+                let mut journal = HashMap::new();
+                replay_records(&bytes, &mut journal);
+                for (path, entry) in journal {
+                    merge_record(&mut known, path, entry);
+                }
+            }
+        }
+        known
     }
 
     /// A session's root can change (card, DCIM, camera subfolder, multi-card
@@ -226,76 +241,215 @@ impl Store {
     }
 
     pub fn load_images_with_finder<'a>(&self, folder: &Path, rules: Rules, face_finder: FaceFinder, paths: impl IntoIterator<Item = (&'a Path, &'a str)>) -> HashMap<String, Entry> {
+        self.load_scan(folder, rules, face_finder, paths).0
+    }
+
+    /// Loads the available records and identifies ones still missing in their
+    /// physical source cache, such as entries from older root-only snapshots.
+    pub fn load_scan<'a>(&self, folder: &Path, rules: Rules, face_finder: FaceFinder, paths: impl IntoIterator<Item = (&'a Path, &'a str)>) -> (HashMap<String, Entry>, HashMap<String, Entry>) {
         let requested: HashMap<_, _> = paths.into_iter().map(|(path, version)| (path.to_string_lossy().into_owned(), version)).collect();
         let wanted = |path: &String, entry: &Entry| requested.get(path).is_some_and(|version| *version == entry.0);
         let mut known = self.load_with_finder(folder, rules, face_finder);
         known.retain(|path, entry| wanted(path, entry));
         // Read older parent-root caches too, so the existing cache migrates
         // without running the face models again after this update.
-        let parents: std::collections::HashSet<_> = requested.keys().flat_map(|p| Path::new(p).parent().into_iter().flat_map(|p| p.ancestors().take(4))).filter(|p| *p != folder).collect();
+        let parents: HashSet<_> = requested.keys().flat_map(|p| Path::new(p).parent().into_iter().flat_map(|p| p.ancestors().take(4))).filter(|p| *p != folder).collect();
+        let mut direct_versions = HashMap::new();
         for parent in parents {
             for (path, entry) in self.load_with_finder(parent, rules, face_finder).into_iter().filter(|(path, entry)| wanted(path, entry)) {
-                if known.get(&path).is_some_and(|old| old.1.motion_version > entry.1.motion_version) { continue; }
-                known.insert(path, entry);
+                if Path::new(&path).parent() == Some(parent) {
+                    direct_versions.insert(path.clone(), entry.1.motion_version);
+                }
+                merge_record(&mut known, path, entry);
             }
         }
-        known
+        let promotions = known.iter().filter(|(path, entry)| {
+            Path::new(path).parent().is_some_and(|parent| parent != folder)
+                && direct_versions.get(*path).is_none_or(|&version| version < entry.1.motion_version)
+        }).map(|(path, entry)| (path.clone(), entry.clone())).collect();
+        (known, promotions)
     }
 
-    pub fn save(&self, folder: &Path, rules: Rules, known: &HashMap<String, Entry>) {
-        self.save_with_finder(folder, rules, FinderChoice::Mode.resolve(rules), known)
+    fn journal_for(&self, folder: &Path, rules: Rules, face_finder: FaceFinder) -> PathBuf {
+        self.file_for(folder, rules, face_finder).with_extension("jsonl")
     }
 
-    pub fn save_with_finder(&self, folder: &Path, rules: Rules, face_finder: FaceFinder, known: &HashMap<String, Entry>) {
-        let _guard = self.writer.lock().unwrap_or_else(|e| e.into_inner());
-        let mut folders: HashMap<PathBuf, HashMap<String, Entry>> = HashMap::new();
-        folders.insert(folder.to_path_buf(), known.clone());
-        for (path, entry) in known {
-            if let Some(parent) = Path::new(path).parent() { folders.entry(parent.to_path_buf()).or_default().insert(path.clone(), entry.clone()); }
-        }
-        for (parent, entries) in folders {
-            // Keep completed photos if a newer session contains only a subset.
-            let mut merged = self.load_with_finder(&parent, rules, face_finder);
-            for (path, entry) in entries {
-                // A cancelled older scan must not erase newer blur enrichment.
-                if merged.get(&path).is_some_and(|old| old.0 == entry.0 && old.1.motion_version > entry.1.motion_version) { continue; }
-                merged.insert(path, entry);
+    pub fn checkpoint_epoch(&self) -> u64 {
+        *self.epoch.read().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn with_epoch<T>(&self, epoch: u64, action: impl FnOnce() -> T) -> Option<T> {
+        let current = self.epoch.read().unwrap_or_else(|e| e.into_inner());
+        (*current == epoch).then(action)
+    }
+
+    // Use a separate file so replacing a compacted journal never changes
+    // the lock other instances are using.
+    fn lock_records(&self) -> std::io::Result<std::fs::File> {
+        let lock = std::fs::OpenOptions::new().write(true).create(true).truncate(false)
+            .open(self.dir.join(".checkpoint-lock"))?;
+        lock.lock()?;
+        Ok(lock)
+    }
+
+    pub fn save(&self, folder: &Path, rules: Rules, changed: &HashMap<String, Entry>) {
+        self.checkpoint(folder, rules, FinderChoice::Mode.resolve(rules), self.checkpoint_epoch(), changed);
+    }
+
+    /// Appends completed records to the session and physical source caches.
+    /// Callers retain the batch if any destination failed.
+    pub fn checkpoint(&self, folder: &Path, rules: Rules, face_finder: FaceFinder, epoch: u64, changed: &HashMap<String, Entry>) -> bool {
+        if changed.is_empty() { return true; }
+        self.with_epoch(epoch, || self.append_checkpoint(folder, rules, face_finder, changed)).unwrap_or(true)
+    }
+
+    fn append_checkpoint(&self, folder: &Path, rules: Rules, face_finder: FaceFinder, changed: &HashMap<String, Entry>) -> bool {
+        let _lock = match self.lock_records() {
+            Ok(lock) => lock,
+            Err(error) => {
+                eprintln!("[ai-cache] could not lock records: {error}");
+                return false;
             }
-            self.write(&parent, rules, face_finder, &merged);
+        };
+        let mut folders: HashMap<&Path, Vec<(&str, &Entry)>> = HashMap::new();
+        let mut root = Vec::with_capacity(changed.len());
+        for (path, entry) in changed {
+            root.push((path.as_str(), entry));
+            if let Some(parent) = Path::new(path).parent().filter(|parent| *parent != folder) {
+                folders.entry(parent).or_default().push((path, entry));
+            }
         }
+        folders.insert(folder, root);
+        let mut saved = true;
+        for (folder, entries) in folders {
+            let path = self.journal_for(folder, rules, face_finder);
+            if let Err(error) = append_records(&path, &entries) {
+                eprintln!("[ai-cache] could not checkpoint {}: {error}", path.display());
+                saved = false;
+            }
+        }
+        saved
     }
 
+    #[cfg(test)]
     fn write(&self, folder: &Path, rules: Rules, face_finder: FaceFinder, known: &HashMap<String, Entry>) {
-        let Ok(bytes) = serde_json::to_vec(known) else { return };
-        let path = self.file_for(folder, rules, face_finder);
-        let temp = path.with_extension(format!("tmp{}", std::process::id()));
-        if let Err(error) = std::fs::write(&temp, bytes).and_then(|_| std::fs::rename(&temp, &path)) {
-            eprintln!("[ai-cache] could not save {}: {error}", path.display());
-            std::fs::remove_file(&temp).ok();
-        }
+        std::fs::write(self.file_for(folder, rules, face_finder), serde_json::to_vec(known).unwrap()).unwrap();
     }
 
     /// Bytes on disk, and how many folders that is. A folder's prints sit
     /// beside its record and are counted in the bytes, not as a folder.
     pub fn usage(&self) -> (u64, usize) {
         let Ok(entries) = std::fs::read_dir(&self.dir) else { return (0, 0) };
-        let files: Vec<(u64, bool)> = entries
-            .flatten()
-            .filter_map(|e| Some((e.metadata().ok().filter(|m| m.is_file())?.len(), e.path().extension().is_some_and(|x| x == PhotoPrint::EXT || x == ScenePrint::EXT))))
-            .collect();
-        (files.iter().map(|f| f.0).sum(), files.iter().filter(|f| !f.1).count())
+        let mut bytes = 0;
+        let mut keys = HashSet::new();
+        for entry in entries.flatten() {
+            if let Some(file) = entry.metadata().ok().filter(|m| m.is_file()) {
+                bytes += file.len();
+                let path = entry.path();
+                if path.extension().is_some_and(|ext| ext == "json" || ext == "jsonl") {
+                    keys.insert(path.with_extension(""));
+                }
+            }
+        }
+        (bytes, keys.len())
     }
 
     /// Forgets everything. Folders are analysed again when next opened.
     pub fn clear(&self) {
-        let _guard = self.writer.lock().unwrap_or_else(|e| e.into_inner());
+        let mut epoch = self.epoch.write().unwrap_or_else(|e| e.into_inner());
+        *epoch = epoch.wrapping_add(1);
         self.prints.forget();
         self.scenes.forget();
+        let _lock = match self.lock_records() {
+            Ok(lock) => lock,
+            Err(error) => {
+                eprintln!("[ai-cache] could not lock records for clearing: {error}");
+                return;
+            }
+        };
         let Ok(entries) = std::fs::read_dir(&self.dir) else { return };
         for entry in entries.flatten() {
-            std::fs::remove_file(entry.path()).ok();
+            if entry.file_name() != ".checkpoint-lock" {
+                std::fs::remove_file(entry.path()).ok();
+            }
         }
     }
+}
+
+/// Replay is ordered by append, except that a retry from an older scan of
+/// the same file version cannot discard newer motion analysis.
+fn merge_record(known: &mut HashMap<String, Entry>, path: String, entry: Entry) {
+    if known.get(&path).is_some_and(|old| old.0 == entry.0 && old.1.motion_version > entry.1.motion_version) {
+        return;
+    }
+    known.insert(path, entry);
+}
+
+fn replay_records(bytes: &[u8], known: &mut HashMap<String, Entry>) -> usize {
+    let mut count = 0;
+    for line in bytes.split_inclusive(|&byte| byte == b'\n') {
+        if !line.ends_with(b"\n") { break; }
+        if let Ok((path, entry)) = serde_json::from_slice::<(String, Entry)>(line) {
+            merge_record(known, path, entry);
+            count += 1;
+        }
+    }
+    count
+}
+
+fn record_bytes<'a>(entries: impl IntoIterator<Item = (&'a str, &'a Entry)>) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    for entry in entries {
+        serde_json::to_writer(&mut bytes, &entry)?;
+        bytes.push(b'\n');
+    }
+    Ok(bytes)
+}
+
+const COMPACT_FROM: u64 = 4 * 1024 * 1024;
+
+fn compaction_level(bytes: u64) -> u32 {
+    (bytes / COMPACT_FROM).checked_ilog2().map_or(0, |level| level + 1)
+}
+
+fn append_records(path: &Path, entries: &[(&str, &Entry)]) -> std::io::Result<()> {
+    let bytes = record_bytes(entries.iter().copied())?;
+    let mut file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
+    let mut start = file.metadata()?.len();
+    if start > 0 {
+        file.seek(SeekFrom::End(-1))?;
+        let mut last = [0];
+        file.read_exact(&mut last)?;
+        if last[0] != b'\n' {
+            let old = std::fs::read(path)?;
+            start = old.iter().rposition(|&byte| byte == b'\n').map_or(0, |at| (at + 1) as u64);
+            file.set_len(start)?;
+        }
+    }
+    file.seek(SeekFrom::Start(start))?;
+    if let Err(error) = file.write_all(&bytes) {
+        let _ = file.set_len(start);
+        return Err(error);
+    }
+    drop(file);
+    if compaction_level(start + bytes.len() as u64) > compaction_level(start) {
+        if let Err(error) = compact_records(path) {
+            eprintln!("[ai-cache] could not compact {}: {error}", path.display());
+        }
+    }
+    Ok(())
+}
+
+fn compact_records(path: &Path) -> std::io::Result<()> {
+    let mut latest = HashMap::new();
+    let count = replay_records(&std::fs::read(path)?, &mut latest);
+    if count <= 2 * latest.len() { return Ok(()); }
+
+    let bytes = record_bytes(latest.iter().map(|(path, entry)| (path.as_str(), entry)))?;
+    let temp = path.with_extension(format!("journal-tmp-{}", std::process::id()));
+    let result = std::fs::write(&temp, bytes).and_then(|_| std::fs::rename(&temp, path));
+    if result.is_err() { let _ = std::fs::remove_file(&temp); }
+    result
 }
 
 /// The prints of one kind (face prints, scene prints) of a folder's photos,
@@ -564,6 +718,109 @@ pub fn remembered(known: &HashMap<String, Entry>, path: &Path, version: &str) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn journal_recovers_from_a_torn_write_and_preserves_newer_motion_analysis() {
+        let dir = std::env::temp_dir().join(format!("culltivate-journal-repair-{}", std::process::id()));
+        let store = Store::new(dir.clone());
+        let root = Path::new("/card");
+        let photo = "/card/A.RAW".to_string();
+        let rules = Rules::Advanced;
+        let finder = FinderChoice::Mode.resolve(rules);
+        let path = store.journal_for(root, rules, finder);
+        let enriched = Record { motion_version: 3, ..record(80.0) };
+        store.save(root, rules, &HashMap::from([(photo.clone(), ("v1".into(), enriched.clone()))]));
+        let mut journal = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        journal.write_all(b"[\"/card/incomplete").unwrap();
+        drop(journal);
+        assert_eq!(store.load(root, rules)[&photo].1, enriched);
+        let second = "/card/B.RAW".to_string();
+        store.save(root, rules, &HashMap::from([
+            (photo.clone(), ("v1".into(), record(30.0))),
+            (second.clone(), ("v2".into(), record(70.0))),
+        ]));
+        let loaded = Store::new(dir.clone()).load(root, rules);
+        assert_eq!(loaded[&photo].1, enriched);
+        assert_eq!(loaded[&second].0, "v2");
+        assert_eq!(loaded.len(), 2);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn compaction_keeps_the_latest_entries_and_clear_invalidates_pending_checkpoints() {
+        let dir = std::env::temp_dir().join(format!("culltivate-journal-compact-{}", std::process::id()));
+        let store = Store::new(dir.clone());
+        let root = Path::new("/card");
+        let rules = Rules::Basic;
+        let finder = FinderChoice::Mode.resolve(rules);
+        let photo = "/card/A.RAW".to_string();
+        let mut changed = HashMap::from([(photo.clone(), ("v1".into(), record(10.0)))]);
+        for score in [10.0, 20.0, 30.0] {
+            changed.get_mut(&photo).unwrap().1.score = Some(score);
+            store.save(root, rules, &changed);
+        }
+        let journal = store.journal_for(root, rules, finder);
+        let old_size = std::fs::metadata(&journal).unwrap().len();
+        compact_records(&journal).unwrap();
+        assert!(std::fs::metadata(&journal).unwrap().len() < old_size);
+        assert_eq!(store.load(root, rules), changed);
+        store.write(root, rules, finder, &changed);
+        assert_eq!(store.usage().1, 1);
+        let epoch = store.checkpoint_epoch();
+        store.clear();
+        assert!(store.checkpoint(root, rules, finder, epoch, &changed));
+        assert_eq!(store.usage(), (0, 0));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn independently_opened_stores_keep_overlapping_checkpoints() {
+        let dir = std::env::temp_dir().join(format!("culltivate-journal-overlap-{}", std::process::id()));
+        let first = Store::new(dir.clone());
+        let second = Store::new(dir.clone());
+        let start = std::sync::Barrier::new(2);
+        let root = Path::new("/card");
+        std::thread::scope(|threads| {
+            for (prefix, store) in [("first", &first), ("second", &second)] {
+                let start = &start;
+                threads.spawn(move || {
+                    start.wait();
+                    for index in 0..50 {
+                        let path = format!("/card/{prefix}-{index}.RAW");
+                        store.save(root, Rules::Basic, &HashMap::from([(path, ("v1".into(), record(80.0)))]));
+                    }
+                });
+            }
+        });
+        assert_eq!(first.load(root, Rules::Basic).len(), 100);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn checkpoints_retry_failed_writes_and_promote_legacy_records_only_once() {
+        let dir = std::env::temp_dir().join(format!("culltivate-journal-promote-{}", std::process::id()));
+        let store = Store::new(dir.clone());
+        let root = Path::new("/card");
+        let source = Path::new("/card/DCIM");
+        let photo = source.join("A.RAW");
+        let rules = Rules::Advanced;
+        let finder = FinderChoice::Mode.resolve(rules);
+        let legacy = HashMap::from([(photo.to_string_lossy().into_owned(), ("v1".into(), record(80.0)))]);
+        store.write(root, rules, finder, &legacy);
+        let (known, pending) = store.load_scan(root, rules, finder, [(photo.as_path(), "v1")]);
+        assert_eq!(known, legacy);
+        assert_eq!(pending, legacy);
+        let journal = store.journal_for(source, rules, finder);
+        std::fs::create_dir(&journal).unwrap();
+        let epoch = store.checkpoint_epoch();
+        assert!(!store.checkpoint(root, rules, finder, epoch, &pending));
+        std::fs::remove_dir(&journal).unwrap();
+        assert!(store.checkpoint(root, rules, finder, epoch, &pending));
+        let (_, pending) = store.load_scan(root, rules, finder, [(photo.as_path(), "v1")]);
+        assert!(pending.is_empty());
+        assert_eq!(store.load(source, rules), legacy);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn cached_photos_survive_new_stores_and_different_session_roots() {
