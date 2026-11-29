@@ -1,6 +1,6 @@
 import "./home-typography.css";
 import { useEffect, useRef, useState } from "react";
-import { Circle, CircleCheck, FolderPlus, FolderSearch, Images, Keyboard, Settings, Trash2, X } from "lucide-react";
+import { FolderPlus, FolderSearch, Images, Keyboard, Settings, Trash2, X } from "lucide-react";
 
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { useHomeLayout } from "@/components/HomeLayoutSettings";
@@ -13,6 +13,7 @@ import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { Scanned } from "@/lib/types";
 import { RecentSessions, ResumeLatestSession } from "./RecentSessions";
+import { HistorySelection } from "./HistorySelection";
 
 const GRADIENT = "accent-action bg-[color-mix(in_oklch,var(--opencull-accent),black_25%)]";
 const HOME_ACTION = "inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-0 text-sm font-medium leading-none transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
@@ -348,15 +349,7 @@ function FolderCard({
             onClick={open}
             className="absolute inset-0 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           />
-          <button
-            type="button"
-            aria-label={`Select ${name}`}
-            aria-pressed={selected}
-            onClick={onToggle}
-            className="home-folder-select absolute left-2.5 top-2.5 flex size-8 items-center justify-center rounded-full bg-black/50 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {selected ? <CircleCheck className="size-5 fill-[#5999ff] text-white" /> : <Circle className="size-5 text-[var(--ui-text-e6e6e6)]" />}
-          </button>
+          <HistorySelection label={`Select ${name}`} selected={selected} onToggle={onToggle} />
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent>

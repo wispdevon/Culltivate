@@ -11,6 +11,7 @@ import { load } from "@/lib/prefs";
 import { listReviews, loadReview, removeReviews } from "@/lib/review-api";
 import { latestSession, type RecentSession, type ResumeTarget } from "@/lib/session-history";
 import { useStore } from "@/lib/store";
+import { HistorySelection } from "./HistorySelection";
 
 const useHistory = create<{ sessions: RecentSession[]; error: string }>(() => ({ sessions: [], error: "" }));
 let reading: Promise<void> | null = null;
@@ -93,9 +94,7 @@ export function RecentSessions({ eagerCover }: { eagerCover: boolean }) {
                 <p className="mt-2 text-xs text-muted-foreground">{opening === session.id ? "Opening…" : new Date(session.updatedAt).toLocaleString()}</p>
               </div>
             </button>
-            <label className="absolute left-2 top-2 flex size-10 cursor-pointer items-center justify-center rounded-md bg-black/45">
-              <input type="checkbox" aria-label={`Select session ${session.name}`} checked={selected.has(session.id)} disabled={removing || opening !== null} onChange={() => toggle(session.id)} className="size-5 accent-[var(--primary)]" />
-            </label>
+            <HistorySelection label={`Select session ${session.name}`} selected={selected.has(session.id)} disabled={removing || opening !== null} onToggle={() => toggle(session.id)} />
           </article>)}
         </div>
       </section>

@@ -51,7 +51,7 @@
 }
 
 @media (hover: hover) {
-  :root:not([data-home-featured="true"]) .home-folder-card:not([data-selecting]):not(:hover):not(:focus-within) .home-folder-select {
+  :root:not([data-home-featured="true"]) .home-folder-card:not([data-selecting]):not(:hover):not(:focus-within) .home-history-select {
     opacity: 0;
     pointer-events: none;
   }
