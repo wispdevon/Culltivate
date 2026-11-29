@@ -176,8 +176,8 @@ export function HomeView({ dropping }: { dropping: boolean }) {
           </div>
         ) : (
           <>
-            <div className="mb-4 flex items-center gap-3">
-              <h2 className="flex-1 text-foreground">Recent Folders ({recents.length})</h2>
+            <div className="mb-4 flex flex-wrap items-center gap-3">
+              <h2 className="mr-auto text-foreground">Recent Folders ({recents.length})</h2>
               {selected.size > 0 && <>
               <button type="button" disabled={selected.size === recents.length} onClick={() => setSelected(new Set(recents))} className="text-xs font-medium text-[var(--ui-text-8c8c8c)] disabled:text-[var(--ui-text-4d4d4d)]">
                 Select All
@@ -285,6 +285,7 @@ function FolderCard({
   const platform = useStore((s) => s.platform);
   const fileBrowser = platform === "macos" ? "Finder" : platform === "windows" ? "Explorer" : "File Manager";
 
+  const name = baseName(path);
   const open = () => {
     if (selecting) onToggle();
     else if (missing) onLocate();
@@ -295,10 +296,7 @@ function FolderCard({
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
-          role="button"
-          tabIndex={0}
-          onClick={open}
-          onKeyDown={(e) => e.key === "Enter" && open()}
+          data-selecting={selecting || undefined}
           className={cn(
             "group relative cursor-pointer overflow-hidden rounded-xl border bg-[var(--ui-surface-1f1f1f)] shadow-sm transition-colors hover:bg-[var(--ui-surface-292929)]",
             selected ? "border-2 border-[#5999ff]" : "border-[var(--ui-line-383838)] hover:border-[#4d80ff]/60",
@@ -308,17 +306,23 @@ function FolderCard({
           <div className="p-4">
             <div className={cn("flex items-center gap-1.5 text-sm font-medium", missing ? "text-[var(--ui-text-999999)]" : "text-foreground")}>
               {missing && <FolderSearch className="size-3 shrink-0 text-[#f2b84d]" />}
-              <span className="truncate">{baseName(path)}</span>
+              <span className="truncate">{name}</span>
             </div>
             <div className="mt-1.5 truncate text-xs text-[var(--ui-text-737373)]">{missing ? "Not where it was — click to find it" : path}</div>
           </div>
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggle();
-            }}
-            className={cn("absolute left-2.5 top-2.5 rounded-full bg-black/50 drop-shadow", selected ? "block" : "hidden group-hover:block")}
+            aria-label={selecting ? `Toggle selection for ${name}` : missing ? `Locate ${name}` : `Open ${name}`}
+            aria-pressed={selecting ? selected : undefined}
+            onClick={open}
+            className="absolute inset-0 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          />
+          <button
+            type="button"
+            aria-label={`Select ${name}`}
+            aria-pressed={selected}
+            onClick={onToggle}
+            className="home-folder-select absolute left-2.5 top-2.5 flex size-8 items-center justify-center rounded-full bg-black/50 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {selected ? <CircleCheck className="size-5 fill-[#5999ff] text-white" /> : <Circle className="size-5 text-[var(--ui-text-e6e6e6)]" />}
           </button>

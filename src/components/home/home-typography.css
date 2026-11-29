@@ -36,3 +36,10 @@
 :root:not([data-home-featured="true"]) .home-view[data-platform="macos"] .home-header {
   padding-left: max(calc(78px / var(--ui-scale, 1)), clamp(1.25rem, 3vw, 3rem));
 }
+
+@media (hover: hover) {
+  :root:not([data-home-featured="true"]) .home-recents .group:not([data-selecting]):not(:hover):not(:focus-within) .home-folder-select {
+    opacity: 0;
+    pointer-events: none;
+  }
+}

@@ -311,6 +311,9 @@ export function installShortcuts(bindings: () => Record<Action, Combo>, recordin
     }
     const target = e.target as HTMLElement | null;
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    // On the welcome screen, an unmodified activation key belongs to the focused button.
+    if (!s.session && target?.closest("button") && (e.key === " " || e.key === "Enter") &&
+        !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) return;
     // A menu is open. Letters typed into one jump to the item starting with
     // them, and "P" must not both find "Pick" and pick the photo behind it.
     if (document.querySelector('[role="menu"]')) return;
