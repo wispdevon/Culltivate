@@ -26,7 +26,7 @@ export function ThumbImage(props: { photo: Pick<Photo, "display" | "version">; s
 }
 
 /** A clip's first frame when the system can open it; otherwise the film icon. */
-export function VideoStill({ path, width, badge = true, className, style }: { path: string; width: number; badge?: boolean; className?: string; style?: CSSProperties }) {
+export function VideoStill({ path, width, height, loading, badge = true, className, style }: { path: string; width: number; height?: number; loading?: "eager" | "lazy"; badge?: boolean; className?: string; style?: CSSProperties }) {
   const [still, setStill] = useState<{ path: string; url: string | null } | null>(null);
   useEffect(() => {
     let live = true;
@@ -39,7 +39,7 @@ export function VideoStill({ path, width, badge = true, className, style }: { pa
   if (!url) return <div className={cn("flex items-center justify-center bg-cell", className)} style={style} role="img" aria-label="Video"><Film className="size-8 text-muted-foreground" /></div>;
   return (
     <>
-      <img src={url} alt="" draggable={false} className={className} style={style} />
+      <img src={url} width={height === undefined ? undefined : width} height={height} loading={loading} alt="" draggable={false} className={className} style={style} />
       {badge && (
         <span className="pointer-events-none absolute right-1 top-1 rounded-[3px] bg-black/55 p-[3px]" title="Video">
           <Film className="size-2.5 text-white/85" strokeWidth={2.5} />
