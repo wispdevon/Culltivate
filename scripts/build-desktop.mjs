@@ -14,7 +14,9 @@ try {
   spec.args[0] = "build";
   if (process.platform === "linux" && process.arch === "x64") console.log(`[ai] Desktop build: ${spec.args.includes("cuda") ? "CUDA enabled" : "CPU"}`);
   const cli = fileURLToPath(new URL("../node_modules/@tauri-apps/cli/tauri.js", import.meta.url));
-  const child = spawn(process.execPath, [cli, ...spec.args], { stdio: "inherit", env: spec.env });
+  // ort-sys 2.0.0-rc.13 stages provider libraries using Cargo's old OUT_DIR layout.
+  const env = { ...spec.env, __CARGO_TEMPORARY_BUILD_DIR_NEW_LAYOUT_OPT_OUT: "1" };
+  const child = spawn(process.execPath, [cli, ...spec.args], { stdio: "inherit", env });
   child.on("error", error => { console.error(error.message); process.exitCode = 1; });
   child.on("exit", code => { process.exitCode = code ?? 1; });
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));

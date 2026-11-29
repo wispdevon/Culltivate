@@ -70,7 +70,14 @@ export async function checkLinuxFeatures(folder: string, scratch: string) {
     await until(() => s().metaProgress >= 1, "Video metadata did not finish");
     const allowed = await invoke<string>("video_source", { path: video.path });
     const player = document.createElement("video");
-    say(`codec support MP4=${player.canPlayType('video/mp4; codecs="avc1.64001e"')} WebM=${player.canPlayType('video/webm; codecs="vp8"')}`); player.muted = true; player.preload = "auto"; player.src = allowed.startsWith("http://127.0.0.1:") ? allowed : convertFileSrc(allowed); document.body.append(player);
+    say(`codec support MP4=${player.canPlayType('video/mp4; codecs="avc1.64001e"')} WebM=${player.canPlayType('video/webm; codecs="vp8"')}`);
+    // WebKit can suspend an offscreen player. Give it the self-test viewport.
+    player.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:10000";
+    player.muted = true;
+    player.playsInline = true;
+    player.preload = "auto";
+    player.src = allowed.startsWith("http://127.0.0.1:") ? allowed : convertFileSrc(allowed);
+    document.body.append(player);
     try {
       await new Promise<void>((resolve, reject) => {
         const timeout = window.setTimeout(() => reject(new Error("Video metadata timed out")), 10_000);
@@ -78,9 +85,15 @@ export async function checkLinuxFeatures(folder: string, scratch: string) {
         player.onerror = () => { clearTimeout(timeout); reject(new Error(`System could not decode the MP4 fixture (${player.error?.message})`)); };
       });
       assert(player.duration > 0, "Video has no duration");
+      let seeked = false;
+      player.addEventListener("seeked", () => { seeked = true; }, { once: true });
       player.currentTime = Math.min(1, player.duration / 2);
-      await until(() => !player.seeking, "Video seeking failed");
-      await player.play(); await api.pause(200); player.pause(); assert(player.currentTime > 0, "Video did not advance");
+      await until(() => seeked, "Video seeking failed");
+      const afterSeek = player.currentTime;
+      const advance = Math.min(0.1, (player.duration - afterSeek) / 2);
+      await player.play();
+      await until(() => player.currentTime > afterSeek && player.currentTime >= afterSeek + advance, "Video did not advance after seeking", 5_000);
+      player.pause();
       say(`native video metadata, seeking and playback passed (${player.duration.toFixed(1)}s)`);
     } finally { player.pause(); player.removeAttribute("src"); player.load(); player.remove(); }
   } else say("video fixture absent; native playback check skipped");
