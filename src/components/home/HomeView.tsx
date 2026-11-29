@@ -15,7 +15,7 @@ import type { Scanned } from "@/lib/types";
 import { RecentSessions, ResumeLatestSession } from "./RecentSessions";
 
 const GRADIENT = "accent-action bg-[color-mix(in_oklch,var(--opencull-accent),black_25%)]";
-const HOME_ACTION = "inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-0 text-[13px] font-medium leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+const HOME_ACTION = "inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-0 text-sm font-medium leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 function baseName(path: string): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
@@ -109,16 +109,8 @@ export function HomeView({ dropping }: { dropping: boolean }) {
       <div className="home-content flex min-h-0 flex-1 flex-col">
       <header data-tauri-drag-region className={cn("home-header flex shrink-0 flex-wrap items-center gap-4 px-8 py-5", platform === "macos" && "pl-[calc(78px/var(--ui-scale,1))]")}>
         <div data-tauri-drag-region className="home-heading min-w-0 flex-1">
-          <div data-tauri-drag-region className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 data-tauri-drag-region className="font-semibold text-foreground">Culltivate</h1>
-            {version && (
-              <span data-tauri-drag-region className="rounded-full border border-border bg-secondary px-2.5 py-1 text-xs font-medium leading-none text-secondary-foreground tabular-nums">
-                {version === "dev" ? "Development build" : `v${version}`}
-              </span>
-            )}
-          </div>
+          <h1 data-tauri-drag-region className="text-foreground">Culltivate</h1>
           <p className="text-muted-foreground">Review and compare RAW and JPEG photos offline.</p>
-          <p className="rapidraw-intro">{recents.length ? "Welcome back. Choose a folder or bring in your next shoot." : "Your next great photograph starts with a closer look."}</p>
         </div>
         <div className="home-controls flex max-w-full flex-wrap items-center justify-end gap-4">
         <div role="group" aria-label="Utility actions" className="home-utilities flex items-center gap-2">
@@ -172,11 +164,11 @@ export function HomeView({ dropping }: { dropping: boolean }) {
 
       {openError && <div className="mx-10 mb-4 rounded-lg bg-[#e64d4d]/15 px-4 py-2.5 text-[13px] text-[#f29999]">Could not open that folder: {openError}</div>}
 
-      <main className="home-recents flex-1 overflow-y-auto p-10 pt-4">
+      <main className="home-recents min-h-0 flex-1 overflow-y-auto p-10 pt-4">
         {recents.length === 0 ? (
           <div className="home-empty flex flex-col items-center gap-5 pt-16 text-center">
             <Images className="size-16 text-[#5970ff]" strokeWidth={1.25} />
-            <div className="text-xl font-semibold text-foreground">Open a folder to start culling</div>
+            <div className="text-lg font-medium text-foreground">Open a folder to start culling</div>
             <p className="max-w-sm text-sm text-[var(--ui-text-808080)]">Choose a folder of photos, or drop one anywhere on this window. RAW files open straight from the previews your camera already made.</p>
             <button type="button" onClick={() => void chooseFolder()} className={cn("mt-2 rounded-[10px] px-6 py-3 text-sm font-semibold text-white", GRADIENT)}>
               Open Folder
@@ -185,7 +177,7 @@ export function HomeView({ dropping }: { dropping: boolean }) {
         ) : (
           <>
             <div className="mb-4 flex items-center gap-3">
-              <h2 className="flex-1 text-lg font-semibold text-[var(--ui-text-a6a6a6)]">Recent Folders ({recents.length})</h2>
+              <h2 className="flex-1 text-foreground">Recent Folders ({recents.length})</h2>
               {selected.size > 0 && <>
               <button type="button" disabled={selected.size === recents.length} onClick={() => setSelected(new Set(recents))} className="text-xs font-medium text-[var(--ui-text-8c8c8c)] disabled:text-[var(--ui-text-4d4d4d)]">
                 Select All
@@ -223,7 +215,11 @@ export function HomeView({ dropping }: { dropping: boolean }) {
         )}
         <RecentSessions />
       </main>
-      <footer className="rapidraw-footer">Local photos. A clear view. Your best frames.</footer>
+      {version && (
+        <footer className="home-footer shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+          {version === "dev" ? "Development build" : `v${version}`}
+        </footer>
+      )}
       </div>
 
       {dropping && (
@@ -304,13 +300,13 @@ function FolderCard({
           onClick={open}
           onKeyDown={(e) => e.key === "Enter" && open()}
           className={cn(
-            "group relative cursor-pointer overflow-hidden rounded-xl border bg-[var(--ui-surface-1f1f1f)] shadow-[0_4px_8px_rgba(0,0,0,.3)] transition-transform duration-150 hover:scale-[1.02] hover:bg-[var(--ui-surface-292929)]",
+            "group relative cursor-pointer overflow-hidden rounded-xl border bg-[var(--ui-surface-1f1f1f)] shadow-sm transition-colors hover:bg-[var(--ui-surface-292929)]",
             selected ? "border-2 border-[#5999ff]" : "border-[var(--ui-line-383838)] hover:border-[#4d80ff]/60",
           )}
         >
           <div className="aspect-[16/10]">{missing ? <Placeholder /> : <Cover path={path} />}</div>
           <div className="p-4">
-            <div className={cn("flex items-center gap-1.5 text-base font-semibold", missing ? "text-[var(--ui-text-999999)]" : "text-foreground")}>
+            <div className={cn("flex items-center gap-1.5 text-sm font-medium", missing ? "text-[var(--ui-text-999999)]" : "text-foreground")}>
               {missing && <FolderSearch className="size-3 shrink-0 text-[#f2b84d]" />}
               <span className="truncate">{baseName(path)}</span>
             </div>

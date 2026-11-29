@@ -62,7 +62,7 @@ export function RecentSessions() {
   };
   return <section aria-label="Recent Sessions" className="mb-8">
     <div className="mb-4 flex flex-wrap items-center gap-3">
-      <h2 className="mr-auto text-lg font-semibold text-foreground">Recent Sessions ({sessions.length})</h2>
+      <h2 className="mr-auto text-foreground">Recent Sessions ({sessions.length})</h2>
       {selected.size > 0 && <>
         <button type="button" disabled={removing || selected.size === sessions.length} onClick={() => setSelected(new Set(sessions.map(s=>s.id)))} className="min-h-10 text-xs disabled:opacity-50">Select All</button>
         <button type="button" disabled={removing} onClick={() => setSelected(new Set())} className="min-h-10 text-xs">Deselect All</button>
@@ -79,7 +79,7 @@ export function RecentSessions() {
             <Images className="absolute left-1/2 top-1/2 size-10 -translate-x-1/2 -translate-y-1/2 text-muted-foreground" />
             {session.cover && <img src={api.url("thumb",session.cover,640)} alt="" className="relative size-full object-cover" onError={(e) => {e.currentTarget.style.opacity="0";}} />}
           </div>
-          <div className="p-4"><div className="truncate text-base font-semibold">{session.name}</div>
+          <div className="p-4"><div className="truncate text-sm font-medium">{session.name}</div>
             <p className="mt-1 text-sm text-muted-foreground">{session.count.toLocaleString()} files · {session.sources.length} source{session.sources.length === 1 ? "" : "s"} · {session.stage === "in-place" ? "Imported in place" : "Card review"}</p>
             <p className="mt-2 text-xs text-muted-foreground">{opening === session.id ? "Opening…" : new Date(session.updatedAt).toLocaleString()}</p>
           </div>
