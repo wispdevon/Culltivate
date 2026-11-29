@@ -21,16 +21,16 @@
 
 /* One shared gutter and deliberate space between identity, actions and history. */
 :root:not([data-home-featured="true"]) .home-header {
-  padding: 2rem clamp(1.25rem, 3vw, 3rem);
-  row-gap: 2rem;
+  padding: 1.5rem clamp(1.25rem, 3vw, 3rem);
+  row-gap: 1rem;
 }
 :root:not([data-home-featured="true"]) .home-recents {
   padding: 1rem clamp(1.25rem, 3vw, 3rem) 2rem;
 }
 :root .home-view .home-utilities { flex-wrap: wrap; gap: 0.75rem; }
-:root .home-view .home-controls { column-gap: 1.5rem; row-gap: 1rem; }
+:root .home-view .home-controls { column-gap: 1rem; row-gap: 0.75rem; }
 :root .home-view .home-actions { gap: 0.75rem; }
-:root .home-view .home-heading > p { margin-top: 0.75rem; }
+:root .home-view .home-heading > p { margin-top: 0.5rem; }
 :root .home-view[data-home-layout="classic"] .home-heading { flex: 1 1 18rem; }
 :root .home-view[data-home-layout="classic"] .home-controls {
   flex: 0 1 auto;
@@ -39,6 +39,6 @@
   justify-content: flex-end;
 }
 /* Keep macOS traffic-light clearance even with the shared page gutter. */
-@media (min-width: 40em) {
-  :root:not([data-home-featured="true"]) .home-view[data-platform="macos"] .home-header { padding-left: max(calc(78px / var(--ui-scale, 1)), 3rem); }
+:root:not([data-home-featured="true"]) .home-view[data-platform="macos"] .home-header {
+  padding-left: max(calc(78px / var(--ui-scale, 1)), clamp(1.25rem, 3vw, 3rem));
 }

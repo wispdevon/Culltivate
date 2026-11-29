@@ -37,6 +37,7 @@ export function HomeView({ dropping }: { dropping: boolean }) {
   const layout = useHomeLayout((s) => s.layout);
   const recents = useStore((s) => s.recents);
   const platform = useStore((s) => s.platform);
+  const version = useStore((s) => s.version);
   const openError = useStore((s) => s.openError);
   const [missing, setMissing] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -106,10 +107,17 @@ export function HomeView({ dropping }: { dropping: boolean }) {
     <div data-home-layout={layout} data-platform={platform} className="home-view relative flex size-full flex-col bg-gradient-to-br from-[var(--home-from)] to-[var(--home-to)]">
       {featured && <WelcomeArtwork path={recents.find((path) => !missing.has(path))} />}
       <div className="home-content flex min-h-0 flex-1 flex-col">
-      <header data-tauri-drag-region className={cn("home-header flex shrink-0 flex-wrap items-center gap-6 px-8 py-6", platform === "macos" && "pl-[calc(78px/var(--ui-scale,1))]")}>
-        <div data-tauri-drag-region className="home-heading min-w-[220px] flex-1">
-          <h1 className="bg-gradient-to-r from-foreground to-muted-foreground bg-clip-text text-[32px] font-bold leading-tight tracking-tight text-transparent">Culltivate</h1>
-          <p className="mt-1 text-[13px] text-[var(--ui-text-808080)]">Culling Software made for Photographers</p>
+      <header data-tauri-drag-region className={cn("home-header flex shrink-0 flex-wrap items-center gap-4 px-8 py-5", platform === "macos" && "pl-[calc(78px/var(--ui-scale,1))]")}>
+        <div data-tauri-drag-region className="home-heading min-w-0 flex-1">
+          <div data-tauri-drag-region className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 data-tauri-drag-region className="font-semibold text-foreground">Culltivate</h1>
+            {version && (
+              <span data-tauri-drag-region className="rounded-full border border-border bg-secondary px-2.5 py-1 text-xs font-medium leading-none text-secondary-foreground tabular-nums">
+                {version === "dev" ? "Development build" : `v${version}`}
+              </span>
+            )}
+          </div>
+          <p className="text-muted-foreground">Review and compare RAW and JPEG photos offline.</p>
           <p className="rapidraw-intro">{recents.length ? "Welcome back. Choose a folder or bring in your next shoot." : "Your next great photograph starts with a closer look."}</p>
         </div>
         <div className="home-controls flex max-w-full flex-wrap items-center justify-end gap-4">

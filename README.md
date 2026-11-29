@@ -1,22 +1,25 @@
 <a id="readme-top"></a>
 
-<img src="docs/images/logo.png" alt="" width="72" height="72">
+<p align="center">
+  <img src="docs/images/logo.png" alt="" width="72" height="72">
+</p>
 
-# Culltivate
+<h1 align="center">Culltivate</h1>
 
-Private, fast photo culling for photographers.
+<p align="center">
+  <a href="docs/releases/0.8.0.md"><strong>Source version 0.8.0</strong></a>
+</p>
 
-[Download](https://github.com/wispdevon/Culltivate/releases/latest) ·
-[Run from source](#try-this-fork) ·
-[How it works](docs/HOW-IT-WORKS.md) ·
-[License](LICENSE) ·
-[Original project](https://github.com/NatePhotos/OpenCull)
+<p align="center">
+  <a href="https://github.com/wispdevon/Culltivate/releases/latest">Latest published download</a> ·
+  <a href="#try-this-fork">Run from source</a> ·
+  <a href="docs/HOW-IT-WORKS.md">How it works</a>
+</p>
 
-Culltivate is an offline desktop app for reviewing RAW and JPEG shoots. It opens
-camera previews without importing or decoding the RAW files, helps compare
-frames, and saves ratings and crops in formats photo editors can read.
-Photo analysis stays on your computer. The optional MobileCLIP model is
-downloaded only when you request it; photos are never uploaded.
+Culltivate is an offline desktop app for culling RAW and JPEG shoots. Review
+camera previews, compare frames, and save ratings and crops for your photo
+editor. Analysis stays on your computer, and MobileCLIP downloads only when
+you request it.
 
 ![Culltivate workspace showing event photos, grouped scenes, face analysis and EXIF](docs/images/screenshot.jpg)
 
