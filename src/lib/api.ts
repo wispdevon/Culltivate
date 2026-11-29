@@ -68,6 +68,8 @@ export interface CacheUsage {
 export interface Shipped {
   /** Where each photo is now, in the order given. */
   placed: string[];
+  /** Final paths of photos that reached a destination, in selection order. */
+  delivered: string[];
   /** The photos that are no longer where they started. */
   moved: string[];
   skipped: number;

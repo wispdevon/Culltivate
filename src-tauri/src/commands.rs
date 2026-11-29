@@ -607,6 +607,7 @@ fn strings(paths: Vec<PathBuf>) -> Vec<String> {
 pub struct Shipped {
     /// Where each photo is now, in the order given.
     placed: Vec<String>,
+    delivered: Vec<String>,
     /// The photos that are no longer where they started.
     moved: Vec<String>,
     skipped: usize,
@@ -616,7 +617,7 @@ pub struct Shipped {
 
 impl From<transfer::Outcome> for Shipped {
     fn from(o: transfer::Outcome) -> Self {
-        Shipped { placed: strings(o.placed), moved: strings(o.moved), skipped: o.skipped.len(), failed: o.failed, sidecar_failed: o.sidecar_failed }
+        Shipped { placed: strings(o.placed), delivered: strings(o.delivered), moved: strings(o.moved), skipped: o.skipped.len(), failed: o.failed, sidecar_failed: o.sidecar_failed }
     }
 }
 
@@ -666,7 +667,7 @@ pub async fn ship(
         writer.flush();
         let Some(destination) = destination else {
             let placed = items.into_iter().map(|i| i.path).collect();
-            return Shipped { placed, moved: Vec::new(), skipped: 0, failed: Vec::new(), sidecar_failed: Vec::new() };
+            return Shipped { placed, delivered: Vec::new(), moved: Vec::new(), skipped: 0, failed: Vec::new(), sidecar_failed: Vec::new() };
         };
         let jobs: Vec<transfer::Job> = items.iter().map(|i| transfer_job(i, true)).collect();
         let conflict = if skip_duplicates { transfer::Conflict::Skip } else { transfer::Conflict::KeepBoth };
@@ -1501,7 +1502,7 @@ pub async fn lightroom_catalogs(handle: tauri::AppHandle) -> Result<Vec<String>,
 pub async fn open_in_editor(editor: String, files: Vec<String>, catalog: Option<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let files: Vec<PathBuf> = files.into_iter().map(PathBuf::from).collect();
-        if files.is_empty() {
+        if files.is_empty() && editor != editors::RAPIDRAW {
             return Ok(());
         }
         if editor == editors::FILE_BROWSER {
@@ -1795,7 +1796,7 @@ fn copy_review_items(items: &[ReviewCopyItem], sources: &[PathBuf], destination:
         if result.failed.is_empty() && result.sidecar_failed.is_empty() {
             if let Some(target) = result.placed.first() { completed.insert(item.path.to_string_lossy().into_owned(), target.to_string_lossy().into_owned()); }
         }
-        outcome.placed.extend(result.placed); outcome.failed.extend(result.failed); outcome.sidecar_failed.extend(result.sidecar_failed);
+        outcome.placed.extend(result.placed); outcome.delivered.extend(result.delivered); outcome.failed.extend(result.failed); outcome.sidecar_failed.extend(result.sidecar_failed);
         progress(i + 1);
     }
     Ok((outcome, completed))

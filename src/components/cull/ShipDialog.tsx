@@ -185,7 +185,7 @@ function Ship() {
       setApps(found);
       // Only a first guess. Overwriting a choice here is what would make
       // Ship forget the photographer's program on every open.
-      if (!start.choseEditor) change({ editor: (found.find((a) => a.installed) ?? found[found.length - 1])?.id ?? FILE_BROWSER });
+      if (!start.choseEditor) change({ editor: (found.find((a) => a.installed && a.id !== "rapidraw") ?? found[found.length - 1])?.id ?? FILE_BROWSER });
     });
 
     // Looked for in the background: the window is usable at once.
@@ -214,6 +214,7 @@ function Ship() {
 
   const editor = apps.find((a) => a.id === settings.editor);
   const transferring = settings.moveOrCopy && settings.destination !== null;
+  const opensRapidRaw = settings.openInApp && settings.editor === "rapidraw";
   // A remembered catalogue stays pickable even if it lives outside the folders searched.
   const catalogChoices = settings.catalog && catalogs && !catalogs.includes(settings.catalog) ? [settings.catalog, ...catalogs] : (catalogs ?? []);
   const catalogLabel = settings.catalog ? `Current: ${baseName(settings.catalog)}` : catalogs === null ? "Loading catalogs…" : "No specific catalog";
@@ -224,13 +225,15 @@ function Ship() {
       ? "No images match current selection"
       : syncImmich && origin
         ? null
-      : !settings.openInApp && !settings.moveOrCopy
-        ? "Turn on something for Ship to do"
-        : settings.moveOrCopy && !settings.destination
-          ? "Choose a destination folder"
-          : settings.openInApp && editor && !editor.installed
-            ? `${editor.name} is not installed on this computer`
-            : null;
+        : opensRapidRaw && !transferring
+          ? "Choose a copy or move destination for RapidRAW"
+          : !settings.openInApp && !settings.moveOrCopy
+            ? "Turn on something for Ship to do"
+            : settings.moveOrCopy && !settings.destination
+              ? "Choose a destination folder"
+              : settings.openInApp && editor && !editor.installed
+                ? `${editor.name} is not installed on this computer`
+                : null;
 
   const toggleIn = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
@@ -290,7 +293,7 @@ function Ship() {
     // did not happen.
     let opening: string | null = null;
     if (settings.openInApp) {
-      await api.openInEditor(settings.editor, result.placed, editor?.takesCatalog ? settings.catalog : null).catch((e) => {
+      await api.openInEditor(settings.editor, opensRapidRaw ? result.delivered : result.placed, editor?.takesCatalog ? settings.catalog : null).catch((e) => {
         opening = String(e);
       });
     }
@@ -421,6 +424,9 @@ function Ship() {
                 </DropdownMenuItem>
               ))}
             </Choice>
+            {opensRapidRaw && (
+              <p className="text-xs text-muted-foreground">RapidRAW shows photos from the destination folder. Use a fresh folder to see just these picks.</p>
+            )}
             {editor?.takesCatalog && (
               <Choice label={catalogLabel}>
                 <DropdownMenuItem onSelect={() => change({ catalog: null, choseCatalog: true })}>No specific catalog</DropdownMenuItem>

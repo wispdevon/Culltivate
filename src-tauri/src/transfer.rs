@@ -35,6 +35,8 @@ pub struct Outcome {
     /// Where each photo is now, in the order given: its new place, or where it
     /// started if it was skipped or could not be sent.
     pub placed: Vec<PathBuf>,
+    /// Final paths of owners that reached the destination, in job order.
+    pub delivered: Vec<PathBuf>,
     /// Photos that are no longer where they started.
     pub moved: Vec<PathBuf>,
     /// Photos left out because their name was taken.
@@ -103,6 +105,7 @@ fn send(job: &Job, destination: &Path, moving: bool, conflict: Conflict, outcome
         outcome.failed.push(format!("{name}: {e}"));
         return;
     }
+    outcome.delivered.push(target.clone());
     outcome.placed.push(target);
     if moving {
         outcome.moved.push(job.owner.clone());
@@ -302,6 +305,7 @@ mod tests {
 
         assert!(out.failed.is_empty());
         assert_eq!(out.placed, vec![f.to.join("A_1.ARW")]);
+        assert_eq!(out.delivered, out.placed);
         assert_eq!(f.there("A.ARW").as_deref(), Some("already here"));
         // The JPEG and the ratings follow the photo's new name, so neither
         // attaches itself to the photo that was already there.
@@ -335,10 +339,29 @@ mod tests {
         // Skipped, so it is still where it started — which is where anything
         // opening it afterwards should look.
         assert_eq!(out.placed, vec![taken.clone(), f.to.join("B.ARW")]);
+        assert_eq!(out.delivered, vec![f.to.join("B.ARW")]);
         assert_eq!(out.moved, vec![free]);
         assert_eq!(f.there("A.ARW").as_deref(), Some("already here"));
         assert!(taken.exists() && f.from.join("A.xmp").exists(), "a skipped photo and its ratings stay put");
         assert_eq!(f.names_there(), ["A.ARW", "B.ARW"], "its ratings must not land beside the photo already there");
+    }
+
+    #[test]
+    fn delivered_excludes_failed_and_skipped_owners() {
+        let f = Folders::new("delivered");
+        let gone = f.from.join("gone.ARW");
+        let taken = f.source("taken.ARW", "source");
+        let good = f.source("keeper.jpg", "keeper");
+        std::fs::write(f.to.join("taken.ARW"), "destination").unwrap();
+
+        let jobs = [job(&gone), job(&taken), job(&good)];
+        let out = run(&jobs, &f.to, false, Conflict::Skip, |_| {});
+        assert_eq!(out.failed.len(), 1);
+        assert_eq!(out.placed, [gone, taken, f.to.join("keeper.jpg")]);
+        assert_eq!(out.delivered, [f.to.join("keeper.jpg")]);
+        let skipped = run(&jobs[1..], &f.to, false, Conflict::Skip, |_| {});
+        assert_eq!(skipped.skipped.len(), 2);
+        assert!(skipped.delivered.is_empty());
     }
 
     #[test]

@@ -4,6 +4,10 @@
 import type { Backend } from "./api";
 import type { Exif, Meta, Scanned } from "./types";
 
+function deliveredPaths(paths: string[], destination: string | null): string[] {
+  return destination ? paths.map((path) => destination.replace(/[\\/]$/, "") + "/" + path.split(/[\\/]/).pop()) : [];
+}
+
 const COUNT = 240;
 let activeImages: Scanned[];
 
@@ -108,7 +112,10 @@ export const mock: Backend = {
   flushMarks: () => later(undefined),
   setFraming: () => later(undefined),
   moveToTrash: () => later([]),
-  transferPhotos: (items, _destination, moving) => later({ placed: items.map((i) => i.path), moved: moving ? items.map((i) => i.path) : [], skipped: 0, failed: [], sidecarFailed: [] }),
+  transferPhotos: (items, destination, moving) => {
+    const paths = items.map((i) => i.path);
+    return later({ placed: paths, delivered: deliveredPaths(paths, destination), moved: moving ? paths : [], skipped: 0, failed: [], sidecarFailed: [] });
+  },
   shipConflicts: (items) => later(items.length > 3 ? 2 : 0),
   ship: async (items, destination, moving, _skip, onProgress) => {
     const paths = items.map((i) => i.path);
@@ -116,13 +123,14 @@ export const mock: Backend = {
       await later(null, 40);
       onProgress(done);
     }
-    return { placed: paths, moved: destination && moving ? paths : [], skipped: 0, failed: [], sidecarFailed: [] };
+    return { placed: paths, delivered: deliveredPaths(paths, destination), moved: destination && moving ? paths : [], skipped: 0, failed: [], sidecarFailed: [] };
   },
   editingApps: () =>
     later([
       { id: "lightroomClassic", name: "Lightroom Classic", installed: true, takesCatalog: true },
       { id: "lightroom", name: "Lightroom", installed: false, takesCatalog: false },
       { id: "aftershoot", name: "Aftershoot", installed: true, takesCatalog: false },
+      { id: "rapidraw", name: "RapidRAW", installed: true, takesCatalog: false },
       { id: "fileBrowser", name: "Reveal in Finder", installed: true, takesCatalog: false },
     ]),
   lightroomCatalogs: () => later(["/Users/sample/Pictures/Lightroom/Weddings 2026.lrcat", "/Users/sample/Pictures/Lightroom/Personal.lrcat"], 600),

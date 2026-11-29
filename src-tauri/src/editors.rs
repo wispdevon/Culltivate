@@ -25,6 +25,21 @@ pub struct Editor {
 /// Shows the photos in the system's file browser. Always available.
 pub const FILE_BROWSER: &str = "fileBrowser";
 
+pub const RAPIDRAW: &str = "rapidraw";
+
+const RAPIDRAW_EDITOR: Editor = Editor {
+    id: RAPIDRAW,
+    name: "RapidRAW",
+    #[cfg(target_os = "macos")]
+    paths: &["/Applications/RapidRAW.app"],
+    #[cfg(target_os = "windows")]
+    paths: &[],
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    paths: &["/usr/bin/RapidRAW", "/usr/local/bin/RapidRAW"],
+    bundle_ids: &["io.github.CyberTimon.RapidRAW"],
+    takes_catalog: false,
+};
+
 #[cfg(target_os = "macos")]
 pub const EDITORS: &[Editor] = &[
     Editor {
@@ -56,6 +71,7 @@ pub const EDITORS: &[Editor] = &[
         takes_catalog: false,
     },
     Editor { id: "photos", name: "Photos", paths: &["/System/Applications/Photos.app"], bundle_ids: &["com.apple.Photos"], takes_catalog: false },
+    RAPIDRAW_EDITOR,
 ];
 
 #[cfg(target_os = "windows")]
@@ -74,11 +90,13 @@ pub const EDITORS: &[Editor] = &[
         bundle_ids: &[],
         takes_catalog: false,
     },
+    RAPIDRAW_EDITOR,
 ];
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub const EDITORS: &[Editor] = &[
     Editor { id: "darktable", name: "darktable", paths: &["/usr/bin/darktable", "/usr/local/bin/darktable"], bundle_ids: &[], takes_catalog: false },
+    RAPIDRAW_EDITOR,
 ];
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -107,7 +125,46 @@ pub fn list() -> Vec<Listed> {
 }
 
 fn installed_at(editor: &Editor) -> Option<PathBuf> {
-    editor.paths.iter().map(PathBuf::from).find(|p| p.exists()).or_else(|| by_bundle_id(editor))
+    editor.paths.iter().map(PathBuf::from).find(|path| {
+        if editor.id == RAPIDRAW && !cfg!(target_os = "macos") {
+            path.is_file()
+        } else {
+            path.exists()
+        }
+    }).or_else(|| by_bundle_id(editor))
+        .or_else(|| (editor.id == RAPIDRAW).then(rapidraw_install).flatten())
+}
+
+#[cfg(target_os = "macos")]
+fn rapidraw_install() -> Option<PathBuf> {
+    std::env::home_dir()
+        .map(|home| home.join("Applications/RapidRAW.app"))
+        .filter(|app| app.is_dir())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn rapidraw_install() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    let program = "RapidRAW.exe";
+    #[cfg(not(target_os = "windows"))]
+    let program = "RapidRAW";
+
+    #[cfg(target_os = "windows")]
+    for root in ["LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(path) = std::env::var_os(root).map(PathBuf::from) {
+            let executable = path.join("RapidRAW").join(program);
+            if executable.is_absolute() && executable.is_file() {
+                return Some(executable);
+            }
+        }
+    }
+
+    std::env::var_os("PATH").and_then(|paths| {
+        std::env::split_paths(&paths)
+            .filter(|dir| dir.is_absolute())
+            .map(|dir| dir.join(program))
+            .find(|path| path.is_file())
+    })
 }
 
 /// Finds a program the system knows about that is not where it is usually put.
@@ -174,10 +231,26 @@ fn launch(program: &Path, files: Vec<String>) -> Launch {
 /// How long an editor is given to open its catalogue before the photos follow.
 const CATALOG_HEAD_START: std::time::Duration = std::time::Duration::from_millis(1500);
 
+/// RapidRAW opens a single still, then shows the other photos in its folder.
+fn rapidraw_launch(program: &Path, files: &[PathBuf]) -> Result<Launch, String> {
+    let photo = files.iter().find(|path| crate::raw::is_raw(path))
+        .or_else(|| files.iter().find(|path| crate::raw::is_jpeg(path)))
+        .ok_or("No RAW or JPEG reached the destination for RapidRAW.")?;
+    let photo = std::path::absolute(photo).map_err(|e| format!("could not resolve {}: {e}", photo.display()))?;
+    if !photo.is_file() {
+        return Err(format!("{} is no longer available in the destination", photo.display()));
+    }
+    Ok(launch(program, vec![photo.to_string_lossy().into_owned()]))
+}
+
 /// Opens `files` in the editor called `id`, after `catalog` if one is given.
 pub fn open(id: &str, files: &[PathBuf], catalog: Option<&Path>) -> Result<(), String> {
     let editor = EDITORS.iter().find(|e| e.id == id).ok_or_else(|| format!("no editing program called {id}"))?;
     let program = installed_at(editor).ok_or_else(|| format!("{} is not installed on this computer", editor.name))?;
+
+    if id == RAPIDRAW {
+        return start(&[rapidraw_launch(&program, files)?]);
+    }
 
     if let Some(catalog) = catalog.filter(|c| editor.takes_catalog && c.exists()) {
         start(&launches(&program, &[catalog.to_path_buf()]))?;
@@ -296,6 +369,26 @@ mod tests {
     #[test]
     fn nothing_to_open_starts_nothing() {
         assert!(launches(Path::new("/Applications/Editor.app"), &[]).is_empty());
+    }
+
+    #[test]
+    fn rapidraw_uses_one_absolute_raw_or_the_first_jpeg() {
+        let root = std::env::temp_dir().join(format!("culltivate-rapidraw-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let program = root.join("RapidRAW");
+        let files = ["clip.mp4", "First JPEG.JPG", "Later.jpg", "Renamed RAW_1.NEF", "Other.ARW"]
+            .map(|name| {
+                let path = root.join(name);
+                std::fs::write(&path, []).unwrap();
+                path
+            });
+        let command = rapidraw_launch(&program, &files).unwrap();
+        assert_eq!(command, launch(&program, vec![files[3].to_string_lossy().into_owned()]));
+        assert_eq!(rapidraw_launch(&program, &files[..3]).unwrap(), launch(&program, vec![files[1].to_string_lossy().into_owned()]));
+        assert!(rapidraw_launch(&program, &files[..1]).is_err());
+        assert!(rapidraw_launch(&program, &[]).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+        assert!(rapidraw_launch(&program, &files).is_err());
     }
 
     #[test]

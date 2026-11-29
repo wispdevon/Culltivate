@@ -54,6 +54,13 @@ workflow; turn off **Sync to Immich** to copy/move an imported album locally.
 
 For earlier releases, see the [changelog](CHANGELOG.md).
 
+### Open shipped keepers in RapidRAW
+
+In **Ship**, choose **RapidRAW** under **Open in editing program** and select
+a copy or move destination. Culltivate opens the first shipped RAW, or the
+first shipped JPEG if there are no RAWs. RapidRAW shows the other photos in
+that folder, so use an empty destination for a filmstrip of just your picks.
+
 ## Try this fork
 
 ### Requirements
