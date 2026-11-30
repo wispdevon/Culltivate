@@ -404,9 +404,9 @@ function SettingsBody({ tab, onTab, ...shortcutProps }: { tab: SettingsTab; onTa
             control={toggle("rgbHistogram")}
           />
           <Setting
-            title="Waveform and face vectorscope"
-            detail="Shows brightness across the visible photo and colour around detected faces in Metadata."
-            control={<Switch aria-label="Waveform and face vectorscope" checked={s.showScopes} onCheckedChange={(on) => {
+            title="Waveform and vectorscopes"
+            detail="Shows an RGB waveform and separate colour scopes for the visible image and detected faces in Metadata."
+            control={<Switch aria-label="Waveform and vectorscopes" checked={s.showScopes} onCheckedChange={(on) => {
               set("showScopes", on);
               if (on) set("showExif", true);
             }} />}

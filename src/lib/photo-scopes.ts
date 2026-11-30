@@ -2,15 +2,21 @@ import type { ZoomRegion } from "./face-target";
 import { uprightToShown } from "./framing";
 import type { Photo } from "./types";
 
-export const SCOPE_WIDTH = 128;
-export const SCOPE_HEIGHT = 96;
-export const VECTOR_RADIUS = 42;
+export const SCOPE_WIDTH = 192;
+export const WAVEFORM_HEIGHT = 84;
+export const VECTOR_SIZE = SCOPE_WIDTH;
+export const VECTOR_RADIUS = 86;
 
 type FramedPhoto = Pick<Photo, "fullWidth" | "fullHeight" | "framing">;
 
 export function measurePhotoScopes(pixels: Uint8ClampedArray, width: number, height: number, photo: FramedPhoto, faces: readonly ZoomRegion[]) {
-  const waveform = new Uint32Array(SCOPE_WIDTH * SCOPE_HEIGHT);
-  const vectorscope = new Uint32Array(SCOPE_WIDTH * SCOPE_HEIGHT);
+  const waveform = {
+    r: new Uint32Array(SCOPE_WIDTH * WAVEFORM_HEIGHT),
+    g: new Uint32Array(SCOPE_WIDTH * WAVEFORM_HEIGHT),
+    b: new Uint32Array(SCOPE_WIDTH * WAVEFORM_HEIGHT),
+  };
+  const imageVector = new Uint32Array(VECTOR_SIZE * VECTOR_SIZE);
+  const faceVector = new Uint32Array(VECTOR_SIZE * VECTOR_SIZE);
   const mask = new Uint8Array(faces.length ? width * height : 0);
   let facePixels = 0;
 
@@ -44,17 +50,22 @@ export function measurePhotoScopes(pixels: Uint8ClampedArray, width: number, hei
       const at = index * 4;
       if (pixels[at + 3] === 0) continue;
       const [r, g, b] = [pixels[at] / 255, pixels[at + 1] / 255, pixels[at + 2] / 255];
+      const column = Math.round(shownX * (SCOPE_WIDTH - 1));
+      waveform.r[Math.round((1 - r) * (WAVEFORM_HEIGHT - 1)) * SCOPE_WIDTH + column]++;
+      waveform.g[Math.round((1 - g) * (WAVEFORM_HEIGHT - 1)) * SCOPE_WIDTH + column]++;
+      waveform.b[Math.round((1 - b) * (WAVEFORM_HEIGHT - 1)) * SCOPE_WIDTH + column]++;
       const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      const level = Math.round((1 - luma) * (SCOPE_HEIGHT - 1));
-      waveform[level * SCOPE_WIDTH + Math.round(shownX * (SCOPE_WIDTH - 1))]++;
-      if (!mask[index]) continue;
       const cb = (b - luma) / 1.8556;
       const cr = (r - luma) / 1.5748;
-      const vx = Math.round((SCOPE_WIDTH - 1) / 2 + cb * 2 * VECTOR_RADIUS);
-      const vy = Math.round((SCOPE_HEIGHT - 1) / 2 - cr * 2 * VECTOR_RADIUS);
-      vectorscope[vy * SCOPE_WIDTH + vx]++;
-      facePixels++;
+      const vx = Math.round((VECTOR_SIZE - 1) / 2 + cb * 2 * VECTOR_RADIUS);
+      const vy = Math.round((VECTOR_SIZE - 1) / 2 - cr * 2 * VECTOR_RADIUS);
+      const bin = vy * VECTOR_SIZE + vx;
+      imageVector[bin]++;
+      if (mask[index]) {
+        faceVector[bin]++;
+        facePixels++;
+      }
     }
   }
-  return { waveform, vectorscope, facePixels };
+  return { waveform, imageVector, faceVector, facePixels };
 }
