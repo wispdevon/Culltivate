@@ -12,6 +12,12 @@ import type { AiFace, Photo } from "@/lib/types";
 /** A part of a photo: left, top, width and height, as fractions of it. */
 type Region = { x: number; y: number; w: number; h: number };
 
+function zoomToPhotoRegion(photo: Photo, region: Region, kind: "face" | "subject") {
+  const s = useStore.getState();
+  const current = s.photos[s.current];
+  if (s.current === photo.index && current?.display === photo.display && current.version === photo.version) s.zoomToRegion(region, kind);
+}
+
 /** What the panel draws: one photo's faces, and the pictures to cut them from. */
 interface Showing {
   photo: Photo;
@@ -171,7 +177,7 @@ export function FacePanel() {
           </div>
         ) : (
           <div className="flex size-full flex-col items-center justify-center gap-2 text-xs text-[var(--ui-text-666666)]">
-            <ScanFace className="size-7" strokeWidth={1.25} />
+            <ScanFace aria-hidden="true" className="face-panel-status-icon size-7" strokeWidth={1.25} />
             {photo && isVideo(photo.path) ? "Face analysis is unavailable for video" : !enabled ? "Culltivate AI is off" : result ? "No faces detected" : "Analyzing…"}
           </div>
         )}
@@ -263,11 +269,7 @@ function FaceCell({ face, faceIndex, eyes, photo, width, height, softSrc, sharpS
       type="button"
       aria-label={`Face ${faceIndex + 1}, ${face.subject ? "subject" : "background"}${face.sharpness !== null ? `, sharpness ${Math.round(face.sharpness)} out of 100` : ""}`}
       title={face.reason ?? "Zoom to this face"}
-      onClick={() => {
-        const s = useStore.getState();
-        const current = s.photos[s.current];
-        if (s.current === photo.index && current?.display === photo.display && current.version === photo.version) s.zoomToFace(face);
-      }}
+      onClick={() => zoomToPhotoRegion(photo, face, "face")}
       onPointerEnter={highlight}
       onPointerLeave={clear}
       onFocus={highlight}
@@ -291,7 +293,7 @@ function KeyCell({ region, photo, width, height, softSrc, sharpSrc, fullSrc }: {
   const [hovering, setHovering] = useState(false);
   const k = Math.min(Math.max(Math.min(width, height) / 150, 0.62), 1);
   return (
-    <button type="button" title="Zoom to the subject" onClick={() => useStore.getState().zoomToFace(region)} className="relative shrink-0 cursor-pointer overflow-hidden rounded-md bg-[var(--ui-surface-333333)]" style={{ width, height }}>
+    <button type="button" title="Zoom to the subject" onClick={() => zoomToPhotoRegion(photo, region, "subject")} className="relative shrink-0 cursor-pointer overflow-hidden rounded-md bg-[var(--ui-surface-333333)]" style={{ width, height }}>
       {/* The cell is tall and narrow where the subject's part of the photo
           is the photo's own shape. Shown whole, it came out as a full-height
           slice of the photo with the subject small in it, no closer than the
@@ -306,7 +308,7 @@ function KeyCell({ region, photo, width, height, softSrc, sharpSrc, fullSrc }: {
         className="absolute bottom-0 left-0 m-1 flex overflow-hidden rounded-[3px] shadow-[0_2px_3px_rgb(0_0_0/0.4)] ring-[0.5px] ring-[#4d4d4d]"
       >
         <span className="flex items-center justify-center bg-[var(--ui-surface-262626)] text-foreground" style={{ width: Math.round(28 * k), height: Math.round(22 * k) }}>
-          <Focus style={{ width: Math.round(13 * k), height: Math.round(13 * k) }} strokeWidth={2.5} />
+          <Focus aria-hidden="true" className="face-panel-focus-icon" width={Math.round(13 * k)} height={Math.round(13 * k)} strokeWidth={2.5} />
         </span>
         {hovering && (
           <span className="flex items-center bg-[var(--ui-surface-262626)] px-1.5 text-[10px] font-medium text-[var(--ui-text-e6e6e6)]" style={{ height: Math.round(22 * k) }}>

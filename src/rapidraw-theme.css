@@ -20,6 +20,10 @@
   --rapidraw-divider: #3b3d40;
   --rapidraw-metadata-card: #1a1b1c;
   --rapidraw-selection-glow: rgb(184 198 255 / 28%);
+  --rapidraw-control-size: 2.25rem;
+  --rapidraw-tool-icon-size: 1.125rem;
+  --rapidraw-detail-icon-size: 1rem;
+  --rapidraw-icon-stroke: 1.65;
   --home-from: var(--background);
   --home-to: #222426;
 
@@ -95,6 +99,59 @@
   outline-offset: -2px;
 }
 
+:root[data-theme="rapidraw"] .culling-toolbar .culling-tool {
+  min-inline-size: var(--rapidraw-control-size);
+  min-block-size: var(--rapidraw-control-size);
+  border-radius: 0.5rem;
+}
+
+:root[data-theme="rapidraw"] .culling-toolbar .culling-primary-action {
+  min-block-size: var(--rapidraw-control-size);
+  gap: 0.5rem;
+  border-radius: 0.5rem;
+}
+
+:root[data-theme="rapidraw"] .culling-toolbar :is(.culling-tool, .culling-primary-action) > svg {
+  inline-size: var(--rapidraw-tool-icon-size);
+  block-size: var(--rapidraw-tool-icon-size);
+  stroke-width: var(--rapidraw-icon-stroke);
+}
+
+:root[data-theme="rapidraw"] .culling-toolbar .culling-primary-action > svg {
+  fill: none;
+}
+
+:root[data-theme="rapidraw"] .culling-toolbar :is(.culling-mode-group, .culling-panel-group) {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 0.625rem;
+  background: var(--background);
+}
+
+:root[data-theme="rapidraw"] .culling-toolbar .culling-utility-group {
+  display: flex;
+  flex: none;
+}
+
+:root[data-theme="rapidraw"] .culling-toolbar .culling-tool[aria-pressed="true"] {
+  background: var(--secondary);
+  color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--input);
+}
+
+:root[data-theme="rapidraw"] .culling-toolbar .culling-toolbar-divider {
+  margin-inline: 0.5rem;
+  block-size: 1.375rem;
+}
+
+@media (max-width: 64rem) {
+  :root[data-theme="rapidraw"] .culling-toolbar .culling-toolbar-divider {
+    margin-inline: 0.25rem;
+  }
+}
+
 :root[data-theme="rapidraw"] .workspace-body {
   padding: 8px 10px 10px;
   background: var(--background);
@@ -119,6 +176,22 @@
 
 :root[data-theme="rapidraw"] .workspace-filmstrip {
   margin-block-start: 8px;
+}
+
+:root[data-theme="rapidraw"] .filmstrip-resize::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-start: calc(50% - 1rem);
+  inline-size: 2rem;
+  border-block-start: 2px solid var(--input);
+  border-radius: 2px;
+}
+
+:root[data-theme="rapidraw"] .filmstrip-resize::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 -0.5rem;
 }
 
 :root[data-theme="rapidraw"] :is([data-crop-controls], .loupe-rating-bar) {
@@ -155,8 +228,36 @@
 
 :root[data-theme="rapidraw"] .metadata-header {
   min-block-size: 3.25rem;
+  padding-block: 0.5rem;
   background: var(--opencull-panel);
   border-block-end: 1px solid var(--rapidraw-divider);
+}
+
+:root[data-theme="rapidraw"] .metadata-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: 0.5rem;
+  padding: 0;
+}
+
+:root[data-theme="rapidraw"] :is(.culling-folder-icon, .metadata-close svg, .metadata-icon svg, .metadata-label svg, .face-panel-focus-icon) {
+  flex: none;
+  inline-size: var(--rapidraw-detail-icon-size);
+  block-size: var(--rapidraw-detail-icon-size);
+  stroke-width: var(--rapidraw-icon-stroke);
+}
+
+:root[data-theme="rapidraw"] .metadata-icon {
+  inline-size: var(--rapidraw-detail-icon-size);
+}
+
+:root[data-theme="rapidraw"] .face-panel-status-icon {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  stroke-width: var(--rapidraw-icon-stroke);
 }
 
 :root[data-theme="rapidraw"] .metadata-title {
@@ -267,4 +368,12 @@
 @media (forced-colors: active) {
   :root[data-theme="rapidraw"] .metadata-file-art { display: none; }
   :root[data-theme="rapidraw"] .workspace-filmstrip [aria-current="true"] { outline-color: Highlight; }
+  :root[data-theme="rapidraw"] .culling-toolbar .culling-tool[aria-pressed="true"] {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+  :root[data-theme="rapidraw"] .culling-toolbar .culling-tool[aria-pressed="true"]:focus-visible {
+    outline: 2px dashed Highlight;
+    outline-offset: -2px;
+  }
 }

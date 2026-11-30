@@ -4,8 +4,9 @@ import { Flag, Loader2, X } from "lucide-react";
 
 import { api, bucket, FIT_SIZES } from "@/lib/api";
 import * as fmt from "@/lib/format";
-import { framingKey, magnified, placement, shownSize, uprightToShown } from "@/lib/framing";
-import { faceZoomTarget, firstVisibleFace, highestScoringFace } from "@/lib/face-target";
+import { framingKey, magnified, placement, shownSize } from "@/lib/framing";
+import { pointZoomTarget, firstVisibleFace, highestScoringFace, regionZoomPoint } from "@/lib/face-target";
+import { nearestPhotoEdge } from "@/lib/edge-target";
 import { hold, holdFull, isHeld } from "@/lib/held";
 import { load, save } from "@/lib/prefs";
 import { isMac } from "@/lib/shortcuts";
@@ -157,6 +158,7 @@ export function StillCanvas({ photo, reference = false, zoomRequest }: { photo: 
   const source = useId();
   const receiving = useRef(false);
   const frame = useRef<HTMLDivElement>(null);
+  const pointer = useRef<{ clientX: number; clientY: number } | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [zoom, setZoom] = useState<Zoom>(FIT);
@@ -427,9 +429,10 @@ export function StillCanvas({ photo, reference = false, zoomRequest }: { photo: 
    * `point` to the middle of the frame. Brought to the middle, not held under
    * the pointer: held there, what was aimed at ends up off in a corner.
    */
-  const zoomInOn = (point: { x: number; y: number }, face = false) => {
-    const scale = lastLevel > 1.01 ? level(lastLevel) : actual;
-    glideTo(tight(face ? faceZoomTarget(point, scale, box.h) : { scale, x: -point.x * scale, y: -point.y * scale }), GLIDE.in);
+  const inspectionScale = () => lastLevel > 1.01 ? level(lastLevel) : actual;
+  const atFit = ({ x, y }: { x: number; y: number }) => ({ x: (x - 0.5) * shown.w, y: (y - 0.5) * shown.h });
+  const zoomInOn = (point: { x: number; y: number }) => {
+    glideTo(tight(pointZoomTarget(point, inspectionScale())), GLIDE.in);
   };
   const backToFit = () => shrinkTo(FIT, GLIDE.out);
 
@@ -461,6 +464,17 @@ export function StillCanvas({ photo, reference = false, zoomRequest }: { photo: 
     seen.current = command.nonce;
     if (reference && !zoomRequest) return;
     const z = now.current;
+    if (command.kind === "edge") {
+      const at = pointer.current;
+      if (!at || !frame.current || !sheet.current || shown.w <= 0) return;
+      // A glide may have set its destination before the sheet reaches it.
+      const displayed = sheet.current.getBoundingClientRect();
+      if (displayed.width <= 0) return;
+      const offset = centre({ clientX: displayed.x + displayed.width / 2, clientY: displayed.y + displayed.height / 2 });
+      const point = nearestPhotoEdge(centre(at), box, shown, { ...offset, scale: displayed.width / shown.w });
+      if (point) glideTo(tight(pointZoomTarget(point, z.scale > 1.001 ? z.scale : inspectionScale())), GLIDE.in);
+      return;
+    }
     if (command.kind === "centre" || command.kind === "face") {
       // Separate centre and face commands; preserve saved shortcut bindings.
       if (z.scale > 1.001) {
@@ -472,8 +486,8 @@ export function StillCanvas({ photo, reference = false, zoomRequest }: { photo: 
         const face = command.kind === "face" && s.aiEnabled
           ? (s.spaceZoomToFace ? highestScoringFace(faces, photo) : null) ?? firstVisibleFace(faces, photo)
           : null;
-        const at = face ? uprightToShown(photo, { x: face.x + face.w / 2, y: face.y + face.h / 2 }) : { x: 0.5, y: 0.5 };
-        zoomInOn({ x: (at.x - 0.5) * shown.w, y: (at.y - 0.5) * shown.h }, face !== null);
+        const at = face ? regionZoomPoint(face, photo, "face") : null;
+        zoomInOn(atFit(at ?? { x: 0.5, y: 0.5 }));
       }
       return;
     }
@@ -494,23 +508,19 @@ export function StillCanvas({ photo, reference = false, zoomRequest }: { photo: 
     stretchTo({ scale, x: z.x * by, y: z.y * by });
   }, [command]);
 
-  // A face clicked in the face panel: brought to the middle, at the zoom
-  // last used — exactly as if that spot had been clicked on the photo. If
-  // the photo is already zoomed, it slides to the face at the zoom it is at.
-  const faceZoom = useStore((s) => s.faceZoom);
-  const seenFace = useRef(faceZoom?.nonce ?? 0);
+  // A panel thumbnail uses the same face target as the keyboard command.
+  const regionZoom = useStore((s) => s.regionZoom);
+  const seenRegion = useRef(regionZoom?.nonce ?? 0);
   useEffect(() => {
-    if (!faceZoom || faceZoom.nonce === seenFace.current) return;
-    seenFace.current = faceZoom.nonce;
+    if (!regionZoom || regionZoom.nonce === seenRegion.current) return;
+    seenRegion.current = regionZoom.nonce;
     if (reference) return;
-    // A face is found on the upright picture; it is zoomed to where the
-    // photo's framing has put it, or to the nearest edge if cropped away.
-    const at = uprightToShown(photo, faceZoom);
-    const point = { x: (Math.min(1, Math.max(0, at.x)) - 0.5) * shown.w, y: (Math.min(1, Math.max(0, at.y)) - 0.5) * shown.h };
+    const at = regionZoomPoint(regionZoom.region, photo, regionZoom.kind);
+    if (!at) return;
     const z = now.current;
-    if (z.scale > 1.001) glideTo(tight(faceZoomTarget(point, z.scale, box.h)), GLIDE.in);
-    else zoomInOn(point, true);
-  }, [faceZoom]);
+    const scale = z.scale > 1.001 ? z.scale : inspectionScale();
+    glideTo(tight(pointZoomTarget(atFit(at), scale, regionZoom.kind === "subject" ? box.h : 0)), GLIDE.in);
+  }, [regionZoom]);
 
   const zoomed = zoom.scale > 1.001;
   const centre = (e: { clientX: number; clientY: number }) => {
@@ -721,8 +731,11 @@ export function StillCanvas({ photo, reference = false, zoomRequest }: { photo: 
   }, [photo.index, photo.display, photo.version, fitSize, box.w, reference]);
 
   const layer = cn("absolute inset-0 size-full", !known && !learnt && "object-contain");
+  const trackPointer = ({ clientX, clientY }: React.PointerEvent) => { pointer.current = { clientX, clientY }; };
   const canvas = (
-      <div ref={frame} onPointerDown={onPointerDown} className={cn("relative size-full touch-none overflow-hidden", zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in")}>
+      <div ref={frame} onPointerDown={onPointerDown} onPointerEnter={trackPointer} onPointerMove={trackPointer}
+        onPointerLeave={() => { pointer.current = null; }}
+        className={cn("relative size-full touch-none overflow-hidden", zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in")}>
         {box.w > 0 && (
           <div
             ref={sheet}

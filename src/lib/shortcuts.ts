@@ -12,7 +12,7 @@ export type Action =
   | "pick" | "reject" | "unflag"
   | "rate0" | "rate1" | "rate2" | "rate3" | "rate4" | "rate5" | "clearRating"
   | "tagRed" | "tagYellow" | "tagGreen" | "tagBlue" | "tagPurple" | "tagNone"
-  | "zoomToggle" | "zoomCentre" | "zoomIn" | "zoomOut"
+  | "zoomToggle" | "zoomCentre" | "zoomEdge" | "zoomIn" | "zoomOut"
   | "toggleReference"
   | "viewGrid" | "toggleFilmstrip" | "toggleFaces" | "toggleHistogram" | "toggleInfo" | "toggleSpeedCull"
   | "ship" | "moveToTrash" | "selectAll" | "undo" | "redo"
@@ -73,6 +73,7 @@ export const SECTIONS: { title: string; actions: [Action, string][] }[] = [
     actions: [
       ["zoomToggle", "Zoom to centre"],
       ["zoomCentre", "Zoom to face"],
+      ["zoomEdge", "Zoom to edge"],
       ["zoomIn", "Zoom in"],
       ["zoomOut", "Zoom out"],
       ["viewGrid", "Grid view"],
@@ -137,6 +138,7 @@ export const DEFAULTS: Record<Action, Combo> = {
   tagNone: { code: "Digit0", mod: true },
   zoomToggle: { code: "KeyZ" },
   zoomCentre: { code: "Space" },
+  zoomEdge: { code: "" },
   zoomIn: { code: "Equal", mod: true },
   zoomOut: { code: "Minus", mod: true },
   viewGrid: { code: "KeyG" },
@@ -223,6 +225,7 @@ export function perform(action: Action): void {
       return s.setColor(COLOR_OF[action]!);
     case "zoomToggle": return s.zoomCommand("centre");
     case "zoomCentre": return s.zoomCommand("face");
+    case "zoomEdge": return s.zoomCommand("edge");
     case "zoomIn": return s.zoomCommand("in");
     case "zoomOut": return s.zoomCommand("out");
     case "viewGrid": return s.set("viewMode", s.referenceIndex === null && s.viewMode === "grid" ? "loupe" : "grid");
@@ -334,7 +337,7 @@ export function installShortcuts(bindings: () => Record<Action, Combo>, recordin
 
     const pressed = comboOf(e);
     const table = bindings();
-    let action = (Object.keys(table) as Action[]).find((a) => sameCombo(table[a], pressed));
+    let action = (Object.keys(table) as Action[]).find((a) => table[a].code && sameCombo(table[a], pressed));
     // Both delete keys trash a photo while that shortcut is on its default,
     // since which one a keyboard has depends on the keyboard.
     if (!action && e.code === "Delete" && !pressed.mod && !pressed.alt && !pressed.shift && sameCombo(table.moveToTrash, DEFAULTS.moveToTrash)) {
@@ -343,8 +346,8 @@ export function installShortcuts(bindings: () => Record<Action, Combo>, recordin
     if (!action) return;
 
     e.preventDefault();
-    // Held down, these would flip between fit and zoomed many times a second.
-    if (e.repeat && (action === "zoomToggle" || action === "zoomCentre" || action === "toggleReference")) return;
+    // Run discrete view changes once per press.
+    if (e.repeat && (action === "zoomToggle" || action === "zoomCentre" || action === "zoomEdge" || action === "toggleReference")) return;
     perform(action);
   };
   window.addEventListener("keydown", onKey);

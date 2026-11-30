@@ -20,8 +20,8 @@ export function ExifPanel() {
       <div className="metadata-header flex items-center gap-2 bg-toolbar px-3.5 py-3">
         {!rapidraw && <Info className="size-3.5 fill-brand text-toolbar" />}
         <h2 className="metadata-title flex-1 text-[13px] font-bold text-foreground">{rapidraw ? "Metadata" : "EXIF Data"}</h2>
-        <button type="button" title="Close Panel" onClick={() => useStore.getState().set("showExif", false)} className="rounded-full bg-foreground/[0.08] p-1 text-[var(--ui-text-808080)] hover:text-foreground">
-          <X className="size-2.5" strokeWidth={3} />
+        <button type="button" aria-label="Close Panel" title="Close Panel" onClick={() => useStore.getState().set("showExif", false)} className="metadata-close rounded-full bg-foreground/[0.08] p-1 text-[var(--ui-text-808080)] hover:text-foreground">
+          <X aria-hidden="true" className="size-2.5" strokeWidth={3} />
         </button>
       </div>
       {showHistogram && <div className="border-y border-[var(--ui-line-2e2e2e)]"><Histogram photo={photo} /></div>}

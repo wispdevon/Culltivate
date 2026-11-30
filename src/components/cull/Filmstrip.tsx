@@ -274,7 +274,7 @@ export function FilmstripResizeHandle({ height, maxHeight, setting = "filmstripH
   return (
     // Lit along its whole length while the pointer is on it, as the edges of
     // the side panels are: the line above it and the bar itself, five pixels.
-    <div role="separator" tabIndex={0} aria-label={label} aria-orientation="horizontal" aria-valuenow={height} aria-valuemin={MIN_STRIP_HEIGHT} aria-valuemax={maxHeight} onKeyDown={onKeyDown} onPointerDown={onPointerDown} className="group relative z-10 shrink-0 cursor-row-resize bg-[var(--ui-surface-262626)]" style={{ height: HANDLE }}>
+    <div role="separator" tabIndex={0} aria-label={label} aria-orientation="horizontal" aria-valuenow={height} aria-valuemin={MIN_STRIP_HEIGHT} aria-valuemax={maxHeight} onKeyDown={onKeyDown} onPointerDown={onPointerDown} className="filmstrip-resize group relative z-10 shrink-0 cursor-row-resize bg-[var(--ui-surface-262626)]" style={{ height: HANDLE }}>
       <span className="absolute inset-x-0 -top-px bottom-0 group-hover:bg-[#4d8cff]/60 group-active:bg-[#4d8cff]/60" />
     </div>
   );

@@ -1,11 +1,14 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
+  ArrowLeft,
   ArrowUpDown,
   ChevronLeft,
   ClipboardCheck,
   Crop,
+  Film,
   Folder,
   Funnel,
+  Image,
   Info,
   Keyboard,
   Layers,
@@ -22,6 +25,7 @@ import {
   Zap,
 } from "lucide-react";
 
+import { useTheme } from "@/components/ThemeSettings";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -62,7 +66,7 @@ function Tool({ label, active, disabled, onClick, children, className }: { label
           disabled={disabled}
           onClick={onClick}
           className={cn(
-            "flex size-8 shrink-0 items-center justify-center rounded-md transition-colors disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-[15px]",
+            "culling-tool flex size-8 shrink-0 items-center justify-center rounded-md transition-colors disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-[15px]",
             active ? "bg-brand/15 text-brand" : "text-[var(--ui-text-737373)] hover:text-[var(--ui-text-b3b3b3)]",
             className,
           )}
@@ -76,7 +80,7 @@ function Tool({ label, active, disabled, onClick, children, className }: { label
 }
 
 export function Divider({ className, bars }: { className?: string; bars?: boolean }) {
-  return <span data-bars-line={bars || undefined} className={cn("mx-3 h-[26px] w-px shrink-0 bg-[var(--ui-surface-2e2e2e)]", className)} />;
+  return <span data-bars-line={bars || undefined} className={cn("culling-toolbar-divider mx-3 h-[26px] w-px shrink-0 bg-[var(--ui-surface-2e2e2e)]", className)} />;
 }
 
 const REVIEW_NOTE = {
@@ -109,7 +113,7 @@ function outerWidth(e: Element): number {
  * as soon as there is room again they go back. A little slack either way
  * keeps it from flicking between the two at the edge.
  */
-function useBarsRow(row: RefObject<HTMLDivElement | null>, bars: RefObject<HTMLDivElement | null>, open: boolean): boolean {
+function useBarsRow(row: RefObject<HTMLDivElement | null>, bars: RefObject<HTMLDivElement | null>, open: boolean, rapidraw: boolean): boolean {
   const [split, setSplit] = useState(false);
   const between = useRef(0);
   useLayoutEffect(() => {
@@ -141,11 +145,12 @@ function useBarsRow(row: RefObject<HTMLDivElement | null>, bars: RefObject<HTMLD
       resized.disconnect();
       changed.disconnect();
     };
-  }, [row, bars, open, split]);
+  }, [row, bars, open, split, rapidraw]);
   return split && open;
 }
 
 export function Toolbar() {
+  const rapidraw = useTheme((s) => s.theme === "rapidraw");
   const name = useStore((s) => s.session?.name ?? "");
   const kinds = useStore((s) => s.session?.fileKinds ?? "both");
   const platform = useStore((s) => s.platform);
@@ -172,7 +177,7 @@ export function Toolbar() {
   const aiBar = aiEnabled && aiAdvanced && showAiBar;
   const rowRef = useRef<HTMLDivElement>(null);
   const barsRef = useRef<HTMLDivElement>(null);
-  const barsRow = useBarsRow(rowRef, barsRef, aiBar || showFilterBar);
+  const barsRow = useBarsRow(rowRef, barsRef, aiBar || showFilterBar, rapidraw);
   const inset = platform === "macos" ? "pl-[calc(78px/var(--ui-scale,1))]" : "pl-3";
   // The AI and Filter buttons go with their bars: in the toolbar, or on the row below it.
   const aiButton = aiEnabled && aiAdvanced && (
@@ -185,17 +190,40 @@ export function Toolbar() {
       <Funnel className={cn(filtering && "fill-current")} />
     </Tool>
   );
+  const panelTools = (
+    <>
+      <Tool label="EXIF Info Panel (H)" active={showExif} onClick={() => s.toggle("showExif")}>
+        <PanelLeft />
+      </Tool>
+      <Tool label="Filmstrip (F)" active={showFilmstrip} onClick={() => s.toggle("showFilmstrip")}>
+        {rapidraw ? <Film aria-hidden="true" /> : <PanelBottom />}
+      </Tool>
+      <Tool label="Face Panel (.)" active={showFaces} onClick={() => s.toggle("showFaces")}>
+        <PanelRight />
+      </Tool>
+    </>
+  );
+  const utilityTools = (
+    <>
+      <Tool label="Keyboard Shortcuts" onClick={() => s.set("shortcutsOpen", true)}>
+        <Keyboard />
+      </Tool>
+      <Tool label="Settings" onClick={() => s.set("settingsOpen", true)}>
+        <Settings />
+      </Tool>
+    </>
+  );
 
   return (
-    <div data-tauri-drag-region className="relative z-10 shrink-0 border-b border-[var(--ui-line-2e2e2e)] bg-toolbar">
+    <div data-tauri-drag-region className="culling-toolbar relative z-10 shrink-0 border-b border-[var(--ui-line-2e2e2e)] bg-toolbar">
     <div ref={rowRef} data-tauri-drag-region className={cn("flex min-h-[50px] flex-wrap items-center gap-y-1 py-1 pr-2.5", inset)}>
       <Tool label="Back to Home" onClick={() => s.closeFolder()} className="w-9">
-        <ChevronLeft className="size-[17px]!" strokeWidth={2.5} />
+        {rapidraw ? <ArrowLeft aria-hidden="true" /> : <ChevronLeft className="size-[17px]!" strokeWidth={2.5} />}
       </Tool>
 
       <Divider className="ml-0 mr-2" />
       <h1 data-tauri-drag-region className="flex min-w-0 max-w-[210px] shrink items-center gap-1.5 text-base font-semibold text-[var(--ui-text-bfbfbf)]" title={name}>
-        <Folder className="size-3.5 shrink-0 text-[var(--ui-text-808080)]" />
+        <Folder aria-hidden="true" className="culling-folder-icon size-3.5 shrink-0 text-[var(--ui-text-808080)]" />
         <span className="truncate">{name}</span>
         {reviewStage && (
           <span className="shrink-0 rounded bg-primary/25 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary" title={REVIEW_NOTE[reviewStage]}>
@@ -230,9 +258,9 @@ export function Toolbar() {
         </Tool>
       )}
 
-      <div className="flex shrink-0 overflow-hidden rounded-md bg-foreground/[0.07]">
+      <div role="group" aria-label="Photo views" className="culling-mode-group flex shrink-0 overflow-hidden rounded-md bg-foreground/[0.07]">
         <Mode mode="loupe" label="Loupe View" current={comparing ? null : viewMode}>
-          <RectangleHorizontal className="fill-current" />
+          {rapidraw ? <Image aria-hidden="true" /> : <RectangleHorizontal className="fill-current" />}
         </Mode>
         <Mode mode="scene" label="Scene View — bursts and poses grouped" current={comparing ? null : viewMode}>
           <Layers />
@@ -259,15 +287,7 @@ export function Toolbar() {
       <SortMenu />
 
       <Divider />
-      <Tool label="EXIF Info Panel (H)" active={showExif} onClick={() => s.toggle("showExif")}>
-        <PanelLeft />
-      </Tool>
-      <Tool label="Filmstrip (F)" active={showFilmstrip} onClick={() => s.toggle("showFilmstrip")}>
-        <PanelBottom />
-      </Tool>
-      <Tool label="Face Panel (.)" active={showFaces} onClick={() => s.toggle("showFaces")}>
-        <PanelRight />
-      </Tool>
+      {rapidraw ? <div role="group" aria-label="Workspace panels" className="culling-panel-group">{panelTools}</div> : panelTools}
       <Tool label="Info Overlay (I)" active={showInfo} onClick={() => s.toggle("showInfo")}>
         <Info />
       </Tool>
@@ -283,7 +303,7 @@ export function Toolbar() {
               aria-label="Finish review"
               disabled={loading}
               onClick={() => useStore.setState({ reviewFinishOpen: true })}
-              className="ml-1.5 flex h-8 shrink-0 items-center gap-1.5 rounded-md accent-action bg-[color-mix(in_oklch,var(--opencull-accent),black_25%)] px-4 text-[11px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
+              className="culling-primary-action ml-1.5 flex h-8 shrink-0 items-center gap-1.5 rounded-md accent-action bg-[color-mix(in_oklch,var(--opencull-accent),black_25%)] px-4 text-[11px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
             >
               <ClipboardCheck className="size-3.5" />
               Finish review
@@ -298,7 +318,7 @@ export function Toolbar() {
             type="button"
             aria-label="Ship"
             onClick={() => s.openShip()}
-            className="ml-1.5 flex h-8 shrink-0 items-center gap-1.5 rounded-md accent-action bg-[color-mix(in_oklch,var(--opencull-accent),black_25%)] px-4 text-[11px] font-semibold text-white hover:brightness-110"
+            className="culling-primary-action ml-1.5 flex h-8 shrink-0 items-center gap-1.5 rounded-md accent-action bg-[color-mix(in_oklch,var(--opencull-accent),black_25%)] px-4 text-[11px] font-semibold text-white hover:brightness-110"
           >
             <Send className="size-3 fill-current" />
             Ship
@@ -309,12 +329,7 @@ export function Toolbar() {
       )}
 
       <Divider />
-      <Tool label="Keyboard Shortcuts" onClick={() => s.set("shortcutsOpen", true)}>
-        <Keyboard />
-      </Tool>
-      <Tool label="Settings" onClick={() => s.set("settingsOpen", true)}>
-        <Settings />
-      </Tool>
+      {rapidraw ? <div role="group" aria-label="Settings and shortcuts" className="culling-utility-group">{utilityTools}</div> : utilityTools}
     </div>
     {/* The AI and Filter buttons with their open bars, on their own line, only when they don't fit on the toolbar's. */}
     {barsRow && (
@@ -338,7 +353,7 @@ function Mode({ mode, label, current, children }: { mode: ViewMode; label: strin
           aria-label={label}
           aria-pressed={current === mode}
           onClick={() => useStore.getState().set("viewMode", mode)}
-          className={cn("flex size-8 items-center justify-center rounded-md [&_svg]:size-[15px]", current === mode ? "bg-foreground/[0.13] text-foreground" : "text-[var(--ui-text-737373)] hover:text-[var(--ui-text-b3b3b3)]")}
+          className={cn("culling-tool flex size-8 items-center justify-center rounded-md [&_svg]:size-[15px]", current === mode ? "bg-foreground/[0.13] text-foreground" : "text-[var(--ui-text-737373)] hover:text-[var(--ui-text-b3b3b3)]")}
         >
           {children}
         </button>
@@ -450,8 +465,9 @@ function SortMenu() {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
+          aria-label={`Sort: ${chosen.title}, ${ascending ? chosen.up : chosen.down}`}
           title={`Sort: ${chosen.title}, ${ascending ? chosen.up : chosen.down}`}
-          className={cn("flex size-8 shrink-0 items-center justify-center rounded-md [&_svg]:size-[15px]", isDefault ? "text-[var(--ui-text-737373)] hover:text-[var(--ui-text-b3b3b3)]" : "bg-brand/15 text-brand")}
+          className={cn("culling-tool flex size-8 shrink-0 items-center justify-center rounded-md [&_svg]:size-[15px]", isDefault ? "text-[var(--ui-text-737373)] hover:text-[var(--ui-text-b3b3b3)]" : "bg-brand/15 text-brand")}
         >
           <ArrowUpDown />
         </button>

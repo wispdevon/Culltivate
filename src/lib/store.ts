@@ -2,6 +2,7 @@ import { validMobileClipGrouping, type MobileClipGrouping } from "./mobileclip-g
 import { validRankingPalette, type RankingPalette } from "./ranking-palette";
 import { isVideo } from "./media";
 import { hasMotionBlur, motionAdjustedScore } from "./motion-blur";
+import type { ZoomRegion } from "./face-target";
 // The state of the app: which folder is open, what has been decided about
 // each photo in it, and what is on screen.
 
@@ -37,7 +38,7 @@ interface Session {
  */
 type Edit = { index: number; before: Marks; after: Marks; framing?: { before: Framing; after: Framing } }[];
 
-export type ZoomCommand = { kind: "toggle" | "centre" | "face" | "in" | "out"; nonce: number };
+export type ZoomCommand = { kind: "toggle" | "centre" | "face" | "edge" | "in" | "out"; nonce: number };
 
 interface State {
   platform: string;
@@ -213,7 +214,7 @@ interface State {
   /** How wide the face panel is, in pixels. */
   facePanelWidth: number;
   /** A face to zoom the loupe to; numbered so the same one can be asked for twice. */
-  faceZoom: { x: number; y: number; nonce: number } | null;
+  regionZoom: { region: ZoomRegion; kind: "face" | "subject"; nonce: number } | null;
   /** Transient preview only; never saved or applied to another photo. */
   hoveredFace: { photoIndex: number; display: string; version: string; face: AiFace } | null;
 
@@ -299,7 +300,7 @@ interface Actions {
   /** Takes in a batch of analysed photos, and compares the frames of any pose they complete. */
   addAnalysis(items: ({ index: number } & AiResult)[]): void;
   /** Zooms the loupe to a face. */
-  zoomToFace(face: Pick<AiFace, "x" | "y" | "w" | "h">): void;
+  zoomToRegion(region: ZoomRegion, kind: "face" | "subject"): void;
   zoomCommand(kind: ZoomCommand["kind"]): void;
 
   requestTrash(targets?: number[]): void;
@@ -1013,7 +1014,7 @@ export const useStore = create<Store>((set, get) => {
     aiPause: load("aiPause", true),
     showFaces: load("showFaces", true),
     facePanelWidth: load("facePanelWidth", 340),
-    faceZoom: null,
+    regionZoom: null,
     hoveredFace: null,
 
     shortcutsOpen: false,
@@ -1153,7 +1154,7 @@ export const useStore = create<Store>((set, get) => {
         motionBlurFilter: false, motionRatingSkipped: new Set(),
         aiCached: 0, aiPending: null,
         aiRunning: false,
-        faceZoom: null,
+        regionZoom: null,
         hoveredFace: null,
       });
       // The folder's type, if it has one; otherwise the one last chosen.
@@ -1210,7 +1211,7 @@ export const useStore = create<Store>((set, get) => {
       rememberPosition();
       set({ groupingRevision: get().groupingRevision + 1 });
       if (session.id >= 0) void api.closeFolder(session.id);
-      set({ session: null, review: null, reviewFinishOpen: false, reviewCopying: false, loading: false, photos: [], order: [], view: [], current: -1, referenceIndex: null, selected: new Set(), trashPending: null, cropOpen: false, warmRemaining: 0, aiGroupingBusy: 0, aiGroupingError: null, ai: [], compared: [], ranks: [], poses: [], judged: [], judgeError: null, autocullAsk: null, aiDone: 0, aiCached: 0, aiPending: null, aiRunning: false, faceZoom: null, hoveredFace: null });
+      set({ session: null, review: null, reviewFinishOpen: false, reviewCopying: false, loading: false, photos: [], order: [], view: [], current: -1, referenceIndex: null, selected: new Set(), trashPending: null, cropOpen: false, warmRemaining: 0, aiGroupingBusy: 0, aiGroupingError: null, ai: [], compared: [], ranks: [], poses: [], judged: [], judgeError: null, autocullAsk: null, aiDone: 0, aiCached: 0, aiPending: null, aiRunning: false, regionZoom: null, hoveredFace: null });
     },
 
     async whileCopying(work) {
@@ -1550,7 +1551,7 @@ export const useStore = create<Store>((set, get) => {
       compareRuns(items.map((item) => item.index));
     },
 
-    zoomToFace: (face) => set((s) => ({ faceZoom: { x: face.x + face.w / 2, y: face.y + face.h / 2, nonce: (s.faceZoom?.nonce ?? 0) + 1 } })),
+    zoomToRegion: (region, kind) => set((s) => ({ regionZoom: { region, kind, nonce: (s.regionZoom?.nonce ?? 0) + 1 } })),
 
     requestTrash(targets) {
       const s = get();

@@ -1,14 +1,29 @@
 import { expect, it } from "vitest";
-import { faceOutline, faceZoomTarget, firstVisibleFace, highestScoringFace } from "./face-target";
+import { faceOutline, pointZoomTarget, firstVisibleFace, highestScoringFace, regionZoomPoint } from "./face-target";
 import type { AiFace } from "./types";
 
 const photo = { fullWidth: 6000, fullHeight: 4000, framing: { turn: 1, crop: null } };
 const face = (sharpness: number | null, subject = true, x = 0.2) => ({ x, y: 0.2, w: 0.1, h: 0.1, sharpness, subject }) as AiFace;
-it("places a face at 28% of the view height while centring it horizontally", () => {
+it("retains the framing offset for generic subjects only", () => {
   const point = { x: 120, y: -60 }, scale = 2;
-  const target = faceZoomTarget(point, scale, 800);
+  expect(pointZoomTarget(point, scale)).toEqual({ scale, x: -240, y: 120 });
+  const target = pointZoomTarget(point, scale, 800);
   expect(target.x + point.x * scale).toBe(0);
   expect(400 + target.y + point.y * scale).toBeCloseTo(800 * 0.28);
+});
+it("aims at the upper half and carries the aim through framing", () => {
+  const f = { x: 0.2, y: 0.2, w: 0.2, h: 0.4 };
+  expect(regionZoomPoint(f, photo, "face")).toEqual({ x: expect.closeTo(0.3), y: expect.closeTo(0.3) });
+  expect(regionZoomPoint(f, photo, "subject")).toEqual({ x: expect.closeTo(0.3), y: expect.closeTo(0.4) });
+  expect(regionZoomPoint(f, { ...photo, framing: { turn: 6, crop: null } }, "face")).toEqual({ x: expect.closeTo(0.7), y: expect.closeTo(0.3) });
+  expect(regionZoomPoint(f, { ...photo, framing: { turn: 2, crop: null } }, "face")).toEqual({ x: expect.closeTo(0.7), y: expect.closeTo(0.3) });
+});
+it("targets the remaining face when the upper half is cropped out", () => {
+  const f = { x: 0.2, y: 0.2, w: 0.2, h: 0.4 };
+  const cropped = { ...photo, framing: { turn: 1, crop: { cx: 1800, cy: 2400, w: 1800, h: 1200, angle: 0 } } };
+  expect(regionZoomPoint(f, cropped, "face")).toEqual({ x: expect.closeTo(0.5), y: expect.closeTo(0.25) });
+  expect(regionZoomPoint({ ...f, x: 0.9 }, cropped, "face")).toBeNull();
+  expect(firstVisibleFace([{ ...face(80), ...f }], cropped)).toBeTruthy();
 });
 it("targets the highest scored subject rather than a sharper background face", () => {
   const best = face(80);

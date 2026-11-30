@@ -1,5 +1,13 @@
 import { expect, it, vi } from "vitest";
-import { DEFAULTS, installShortcuts } from "./shortcuts";
+import { DEFAULTS, installShortcuts, loadBindings } from "./shortcuts";
+import { exportSettings, parseSettingsImport } from "./settings-transfer";
+
+it("offers zoom to edge unbound and round-trips an assigned binding", () => {
+  expect(DEFAULTS.zoomEdge).toEqual({ code: "" });
+  expect(loadBindings().zoomEdge.code).toBe("");
+  const shortcuts = { zoomEdge: { code: "KeyB", shift: true } };
+  expect(parseSettingsImport(exportSettings({ shortcuts }))).toEqual({ shortcuts });
+});
 
 it.each([
   { key: " ", code: "Space" },

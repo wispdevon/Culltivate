@@ -196,8 +196,9 @@ See [CUDA setup](docs/CUDA-TRIAL.md) and [benchmarks](docs/CUDA-BENCHMARK.md).
 | `↑` / `↓` | Previous / next group |
 | `P` / `X` / `U` | Pick / reject / clear flag |
 | `1`–`5` / `0` | Set star rating / no stars |
-| `Space` | Zoom to a face, then back out |
+| `Space` | Zoom toward a face’s eyes, then back out |
 | `Z` | Zoom to the centre, then back out |
+| Unbound | Zoom to the photo edge nearest the pointer. Assign it in Settings → Keyboard. |
 | `G` / `F` | Grid view / toggle filmstrip |
 | `H` / `.` | Histogram and EXIF / face panel |
 | `Caps Lock` | Toggle speed culling |
