@@ -2,27 +2,30 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Aperture, Calendar, Camera, Clock, FileText, Folder, HardDrive, Image as ImageIcon, Info, Ratio, Sun, Target, Timer, Wand2, X } from "lucide-react";
 
 import { api } from "@/lib/api";
+import { useTheme } from "@/components/ThemeSettings";
 import * as fmt from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { Histogram as HistogramData, Photo } from "@/lib/types";
 import { HistogramGuard } from "./Histogram";
+import { ThumbImage } from "./Thumb";
 
 /** The panel down the left: a histogram, then what the camera recorded. */
 export function ExifPanel() {
+  const rapidraw = useTheme((s) => s.theme === "rapidraw");
   const showHistogram = useStore((s) => s.showHistogram);
   const photo = useStore((s) => (s.current >= 0 ? s.photos[s.current] : undefined));
 
   return (
     <div className="metadata-panel flex h-full min-h-0 w-full flex-col bg-panel">
-      <div className="flex items-center gap-2 bg-toolbar px-3.5 py-3">
-        <Info className="size-3.5 fill-brand text-toolbar" />
-        <span className="flex-1 text-[13px] font-bold text-foreground">EXIF Data</span>
+      <div className="metadata-header flex items-center gap-2 bg-toolbar px-3.5 py-3">
+        {!rapidraw && <Info className="size-3.5 fill-brand text-toolbar" />}
+        <h2 className="metadata-title flex-1 text-[13px] font-bold text-foreground">{rapidraw ? "Metadata" : "EXIF Data"}</h2>
         <button type="button" title="Close Panel" onClick={() => useStore.getState().set("showExif", false)} className="rounded-full bg-foreground/[0.08] p-1 text-[var(--ui-text-808080)] hover:text-foreground">
           <X className="size-2.5" strokeWidth={3} />
         </button>
       </div>
       {showHistogram && <div className="border-y border-[var(--ui-line-2e2e2e)]"><Histogram photo={photo} /></div>}
-      {photo ? <Details photo={photo} /> : <Empty />}
+      {photo ? <Details photo={photo} rapidraw={rapidraw} /> : <Empty />}
     </div>
   );
 }
@@ -36,15 +39,38 @@ function Empty() {
   );
 }
 
-function Details({ photo }: { photo: Photo }) {
+function Details({ photo, rapidraw }: { photo: Photo; rapidraw: boolean }) {
   const e = photo.exif;
   const why = useStore((s) => (s.showWhy && s.aiAdvanced ? s.judged[photo.index]?.why : undefined));
   const comp = fmt.exposureComp(e?.exposureComp);
   const taken = fmt.cameraDate(e?.date);
-  const ext = (path: string) => path.split(".").pop()?.toUpperCase() ?? "";
+  const extension = /\.([^.]+)$/.exec(photo.name)?.[1]?.toUpperCase();
+  const format = photo.display !== photo.path ? [extension, "JPEG"].filter(Boolean).join(" + ") : extension;
+  const dimensions = e?.width && e?.height ? `${e.width} × ${e.height} (${fmt.megapixels(e.width, e.height)} MP)` : null;
 
   return (
     <div className="metadata-details @container flex-1 space-y-4 overflow-y-auto p-3.5 select-text">
+      {rapidraw && (
+        <Section title="File details">
+          <div className="metadata-file-card">
+            <div className="metadata-file-art" aria-hidden="true">
+              <ThumbImage key={photo.display} photo={photo} size={320} className="size-full object-cover" />
+            </div>
+            <div className="metadata-file-content">
+              <div className="metadata-file-name">
+                <strong>{photo.name}</strong>
+                {format && <span className="metadata-format">{format}</span>}
+              </div>
+              <div className="metadata-file-facts">
+                {dimensions && <div>{dimensions}</div>}
+                <div>{taken ? `${taken.day} · ${taken.time}` : "Capture date unavailable"}</div>
+                <div>{fmt.fileSize(photo.size)}</div>
+                {photo.subpath && <div>{photo.subpath}</div>}
+              </div>
+            </div>
+          </div>
+        </Section>
+      )}
       {why ? (
         <>
           <Section title="Why">
@@ -54,38 +80,42 @@ function Details({ photo }: { photo: Photo }) {
         </>
       ) : null}
       <Section title="Exposure">
-        <div className="grid grid-cols-1 gap-2 @[13rem]:grid-cols-2">
+        <div className="metadata-exposure grid grid-cols-1 gap-2 @[13rem]:grid-cols-2">
           <Badge title="Shutter" value={fmt.shutter(e?.shutter)} icon={<Timer />} />
           <Badge title="Aperture" value={fmt.aperture(e?.aperture)} icon={<Aperture />} />
           <Badge title="ISO" value={e?.iso ? `ISO ${e.iso}` : null} icon={<Sun />} />
           <Badge title="Focal Length" value={fmt.focal(e?.focalLength)} icon={<Target />} />
         </div>
-        {comp && comp !== "0 EV" && <div className="pt-0.5 font-mono text-[11px] text-[var(--ui-text-cccccc)]">± Exposure Comp: {comp}</div>}
+        {comp && comp !== "0 EV" && <div className="metadata-comp pt-0.5 font-mono text-[11px] text-[var(--ui-text-cccccc)]">± Exposure Comp: {comp}</div>}
       </Section>
       <Rule />
       <Section title="Equipment">
         <Row icon={<Camera />} title="Camera" value={fmt.camera(e) ?? "Unknown Camera"} />
         <Row icon={<Aperture />} title="Lens" value={e?.lens ?? "Unknown Lens"} />
       </Section>
-      <Rule />
-      <Section title="Date & Time">
-        {taken ? (
-          <>
-            <Row icon={<Calendar />} title="Date" value={taken.day} />
-            <Row icon={<Clock />} title="Time" value={taken.time} />
-          </>
-        ) : (
-          <Row icon={<Calendar />} title="Date Taken" value="Not available" />
-        )}
-      </Section>
-      <Rule />
-      <Section title="File Details">
-        <Row icon={<FileText />} title="Filename" value={photo.name} />
-        {photo.subpath && <Row icon={<Folder />} title="Subfolder" value={photo.subpath} />}
-        {e?.width && e?.height && <Row icon={<Ratio />} title="Dimensions" value={`${e.width} × ${e.height} (${fmt.megapixels(e.width, e.height)} MP)`} />}
-        <Row icon={<HardDrive />} title="File Size" value={fmt.fileSize(photo.size)} />
-        <Row icon={<FileText />} title="Format" value={photo.display !== photo.path ? `${ext(photo.path)} + JPEG` : ext(photo.path)} />
-      </Section>
+      {!rapidraw && (
+        <>
+          <Rule />
+          <Section title="Date & Time">
+            {taken ? (
+              <>
+                <Row icon={<Calendar />} title="Date" value={taken.day} />
+                <Row icon={<Clock />} title="Time" value={taken.time} />
+              </>
+            ) : (
+              <Row icon={<Calendar />} title="Date Taken" value="Not available" />
+            )}
+          </Section>
+          <Rule />
+          <Section title="File Details">
+            <Row icon={<FileText />} title="Filename" value={photo.name} />
+            {photo.subpath && <Row icon={<Folder />} title="Subfolder" value={photo.subpath} />}
+            {dimensions && <Row icon={<Ratio />} title="Dimensions" value={dimensions} />}
+            <Row icon={<HardDrive />} title="File Size" value={fmt.fileSize(photo.size)} />
+            <Row icon={<FileText />} title="Format" value={format ?? "Unknown"} />
+          </Section>
+        </>
+      )}
     </div>
   );
 }
@@ -95,7 +125,7 @@ const Rule = () => <div className="metadata-rule h-px bg-[var(--ui-surface-26262
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="metadata-section space-y-2.5">
-      <div className="metadata-heading text-[10px] font-bold uppercase text-[var(--ui-text-737373)]">{title}</div>
+      <h3 className="metadata-heading text-[10px] font-bold uppercase text-[var(--ui-text-737373)]">{title}</h3>
       {children}
     </div>
   );

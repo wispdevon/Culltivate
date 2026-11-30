@@ -124,6 +124,7 @@ function SceneCard({ scene, active, width, height, native }: { scene: Scene; act
   return (
     <button
       type="button"
+      aria-current={active || undefined}
       // Opens on the scene's first frame, with any selection dropped: a
       // selection made in one scene means nothing in the next.
       onClick={() => useStore.getState().select(scene.frames[0], { meta: false, shift: false })}

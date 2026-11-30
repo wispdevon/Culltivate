@@ -165,7 +165,7 @@ See [CUDA setup](docs/CUDA-TRIAL.md) and [benchmarks](docs/CUDA-BENCHMARK.md).
 <details>
 <summary>Appearance and workspace</summary>
 
-- Choose Dark, Light, 18% grey or Wisp themes, plus your font and interface scale.
+- Choose Dark, Light, 18% grey, Wisp or RapidRAW-inspired, plus your font and interface scale.
 - Select the home layout and optional featured image.
 - Resize panels and filmstrips, and choose which panels are visible.
 - Enable experimental native-aspect filmstrips, transitions and face overlays.

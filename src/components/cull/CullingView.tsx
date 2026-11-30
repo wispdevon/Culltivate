@@ -40,30 +40,20 @@ type PanelWidth = keyof typeof PANEL_LIMITS;
  */
 const held = (panel: PanelWidth, width: number) => `clamp(${PANEL_LIMITS[panel].min * 100}%, ${width}px, ${PANEL_LIMITS[panel].max * 100}%)`;
 
-const FRAMED_VIEWPORT = "(min-width: 1100px) and (min-height: 650px)";
-
-function useFramedWorkspace() {
+function useStripBudget() {
   const rapidraw = useTheme((s) => s.theme === "rapidraw");
   const ref = useRef<HTMLDivElement>(null);
-  const [wide, setWide] = useState(false);
   const [height, setHeight] = useState(0);
 
   useLayoutEffect(() => {
     const workspace = ref.current;
     if (!rapidraw || !workspace) return;
-    const media = matchMedia(FRAMED_VIEWPORT);
-    const updateViewport = () => setWide(media.matches);
-    updateViewport();
-    media.addEventListener("change", updateViewport);
     const observer = new ResizeObserver(([entry]) => setHeight(entry.contentRect.height));
     observer.observe(workspace);
-    return () => {
-      media.removeEventListener("change", updateViewport);
-      observer.disconnect();
-    };
+    return () => observer.disconnect();
   }, [rapidraw]);
 
-  return { ref, framed: rapidraw && wide, height: rapidraw ? height : 0 };
+  return { ref, height: rapidraw ? height : 0 };
 }
 
 /** The main workspace: toolbar, photo, filmstrip. */
@@ -77,7 +67,7 @@ export function CullingView() {
   const facePanelWidth = useStore((s) => s.facePanelWidth);
   const empty = useStore((s) => !s.loading && s.photos.length === 0);
   const rundown = useRundown((s) => s.open);
-  const workspace = useFramedWorkspace();
+  const workspace = useStripBudget();
   useWarmAhead();
   useFaceScan();
 
@@ -120,7 +110,6 @@ export function CullingView() {
                 <div className="workspace-stage min-h-0 flex-1 overflow-hidden">
                   {rundown ? <Rundown /> : comparing ? <ReferenceView /> : scene ? <SceneView maxStripHeight={stripLimit} /> : <Loupe />}
                 </div>
-                {workspace.framed && strip}
               </div>
               {showFaces && <PanelHandle panel="facePanelWidth" direction={-1} />}
               {(
@@ -133,7 +122,7 @@ export function CullingView() {
             </>
           )}
         </div>
-        {!workspace.framed && strip}
+        {strip}
       </div>
     </div>
   );

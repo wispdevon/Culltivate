@@ -46,6 +46,6 @@ export function ThemeSettings() {
         <p id="ranking-colours-help" className="text-sm text-muted-foreground">Best to lowest rank, left to right.</p>
       </fieldset>
     </div>
-    <p className="mt-3 text-sm text-muted-foreground">18% grey and Wisp use a neutral photographic surround. RapidRAW-inspired frames the photo and filmstrips between the side panels when the window has room.</p>
+    <p className="mt-3 text-sm text-muted-foreground">18% grey and Wisp use a neutral photographic surround. RapidRAW-inspired uses charcoal panels and a full-width bottom filmstrip.</p>
   </fieldset>;
 }

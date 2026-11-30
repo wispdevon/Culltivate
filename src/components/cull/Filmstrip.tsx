@@ -160,6 +160,7 @@ const Cell = memo(function Cell({ index, width, height, size }: { index: number;
     <PhotoMenu index={index}>
       <button
         type="button"
+        aria-current={primary || undefined}
         onClick={(e) => {
           useRundown.setState({ open: false });
           useStore.getState().select(index, { meta: e.metaKey || e.ctrlKey, shift: e.shiftKey });
