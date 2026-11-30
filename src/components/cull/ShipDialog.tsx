@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, CircleAlert, CircleCheck, Images, Send, X } from "lucide-react";
 
 import {
@@ -149,8 +149,14 @@ function Ship() {
   const [error, setError] = useState<string | null>(null);
   /** Set when photos were left out as duplicates. For information; not a failure. */
   const [skipNotice, setSkipNotice] = useState<string | null>(null);
-  /** Set while a ship waits to be told what to do about duplicates. Nothing has been written at that point. */
-  const [duplicates, setDuplicates] = useState<{ images: Photo[]; count: number } | null>(null);
+  const shipButton = useRef<HTMLButtonElement>(null);
+  const [confirmation, setConfirmation] = useState<{
+    destination: string;
+    total: number;
+    duplicates: number;
+    moving: boolean;
+    execute: (skipDuplicates: boolean) => void;
+  } | null>(null);
 
   useEffect(() => {
     let stale = false;
@@ -214,6 +220,7 @@ function Ship() {
 
   const editor = apps.find((a) => a.id === settings.editor);
   const transferring = settings.moveOrCopy && settings.destination !== null;
+  const moving = transferring && settings.operation === "move" && !(syncImmich && origin);
   const opensRapidRaw = settings.openInApp && settings.editor === "rapidraw";
   // A remembered catalogue stays pickable even if it lives outside the folders searched.
   const catalogChoices = settings.catalog && catalogs && !catalogs.includes(settings.catalog) ? [settings.catalog, ...catalogs] : (catalogs ?? []);
@@ -244,9 +251,8 @@ function Ship() {
   };
 
   /**
-   * The Ship button. Checks the destination for names already taken first and
-   * only stops to ask when there are some — a ship into an empty folder, or
-   * one that is not copying files at all, never raises the question.
+   * Check for conflicts and require confirmation before any move. Capture the
+   * selection and settings used for the check in the action the user confirms.
    */
   const ship = async () => {
     if (blocked || shipping) return;
@@ -261,9 +267,13 @@ function Ship() {
       finally { setShipping(false); }
       return;
     }
-    if (transferring) {
-      const taken = await api.shipConflicts(images.map(files), settings.destination!).catch(() => 0);
-      if (taken > 0) return setDuplicates({ images, count: taken });
+    const destination = transferring ? settings.destination : null;
+    if (destination) {
+      const duplicates = await api.shipConflicts(images.map(files), destination).catch(() => 0);
+      if (moving || duplicates > 0) {
+        setConfirmation({ destination, total: images.length, duplicates, moving, execute: (skip) => void run(images, skip) });
+        return;
+      }
     }
     void run(images, false);
   };
@@ -475,37 +485,45 @@ function Ship() {
               Cancel
             </button>
             <button
+              ref={shipButton}
               type="button"
               disabled={blocked !== null}
               onClick={() => void ship()}
               className={cn("flex items-center gap-1.5 rounded-md px-4 py-2 text-[13px] font-semibold", blocked ? "bg-[#2e2e2e] text-[#737373]" : "accent-action bg-[color-mix(in_oklch,var(--opencull-accent),black_25%)] text-white hover:brightness-110")}
             >
               <Send className="size-3.5 fill-current" />
-              Ship
+              {moving ? "Move Files…" : "Ship"}
             </button>
           </>
         )}
       </footer>
 
-      {/* Only ever raised because the destination was checked and something
-          was actually there. Neither answer replaces a file at the destination. */}
-      <AlertDialog open={duplicates !== null} onOpenChange={(o) => !o && setDuplicates(null)}>
-        <AlertDialogContent>
+      <AlertDialog open={confirmation !== null} onOpenChange={(o) => !o && setConfirmation(null)}>
+        <AlertDialogContent onCloseAutoFocus={(event) => {
+          if (shipButton.current) {
+            event.preventDefault();
+            shipButton.current.focus();
+          }
+        }}>
           <AlertDialogHeader>
-            <AlertDialogTitle>Files already exist at the destination</AlertDialogTitle>
-            <AlertDialogDescription className="whitespace-pre-line">
-              {duplicates &&
-                `${duplicates.count} of ${duplicates.images.length} image${duplicates.images.length === 1 ? "" : "s"} already have a file of the same name at the destination.\n\nKeep Both ships them alongside under a new name. Skip Duplicates leaves them out. Either way, nothing already at the destination is overwritten.`}
+            <AlertDialogTitle>{confirmation?.moving ? "Move files from their original folders?" : "Files already exist at the destination"}</AlertDialogTitle>
+            <AlertDialogDescription className="whitespace-pre-line wrap-anywhere">
+              {confirmation?.moving &&
+                `Move ${confirmation.total.toLocaleString()} image${confirmation.total === 1 ? "" : "s"} to ${confirmation.destination}. Moved files will leave their original folders. To keep the originals there, cancel and choose Copy files to….`}
+              {confirmation && confirmation.duplicates > 0 &&
+                `${confirmation.moving ? "\n\n" : ""}${confirmation.duplicates} of ${confirmation.total} images have a matching filename at the destination. Keep Both uses a new name. Skip Duplicates leaves those files in place.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            {/* The answer applies to the photos the ship was about to run on,
-                not to whatever the selection has become since. */}
-            <AlertDialogAction variant="outline" onClick={() => duplicates && void run(duplicates.images, true)}>
-              Skip Duplicates
+            {confirmation && confirmation.duplicates > 0 && (
+              <AlertDialogAction variant="outline" onClick={() => confirmation.execute(true)}>
+                {confirmation.moving ? "Move & Skip Duplicates" : "Skip Duplicates"}
+              </AlertDialogAction>
+            )}
+            <AlertDialogAction variant={confirmation?.moving ? "destructive" : "default"} onClick={() => confirmation?.execute(false)}>
+              {confirmation?.moving ? (confirmation.duplicates > 0 ? "Move & Keep Both" : "Move Files") : "Keep Both"}
             </AlertDialogAction>
-            <AlertDialogAction onClick={() => duplicates && void run(duplicates.images, false)}>Keep Both</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
