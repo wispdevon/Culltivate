@@ -11,6 +11,7 @@
 - Use Advanced AI Auto-label, shoot types and Show why to review burst picks.
   See viewed and rated totals in the rundown at the end of the filmstrip.
 - Show progress while sending photos to the Trash.
+- Open shipped keepers in RapidRAW from Ship.
 
 ### Changed
 
@@ -18,6 +19,9 @@
   preferences, caches and saved reviews carry over.
 - Keep source folders open during copies and improve filmstrip scrolling on
   macOS. Bundle GStreamer plugins in the Linux AppImage.
+- Refine the welcome screen with bundled Space Grotesk, a version footer,
+  keyboard-accessible history cards and confirmation before deleting saved
+  sessions.
 
 ## 0.7.1.1 — Smooth-scrolling hotfix
 
