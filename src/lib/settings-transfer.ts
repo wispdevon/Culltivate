@@ -12,7 +12,7 @@ const booleanKeys = new Set([
   "experimentalFaceOutlines", "experimentalFaceSpotlight",
   // Ingest contribution preference; retain it in backups without exposing a control here.
   "rememberViewMode", "sortAscending", "ingestSortAscending", "ignoreVideos", "showExif", "showHistogram", "showFilmstrip", "showInfo", "showRatingBar", "showFilterBar", "experimentalNativeFilmstrip", "experimentalSmoothZoom", "experimentalTransitions", "experimentalHideFilmstripOnCrop", "includeSubfolders", "embedInJpeg", "askBeforeTrash", "checkForUpdates", "warmAhead", "speedCullAlways", "keepZoom", "instantZoom", "rgbHistogram", "aiEnabled", "aiAdvanced", "showBackgroundFaces", "aiPause", "smartGroups", "showFaces", "visualThemeFont",
-  "showAiBar", "showWhy", "nativeFilmstrip", "faceSpotlight", "hideFilmstripOnCrop",
+  "showAiBar", "showWhy", "autoCullAutomatically", "showScopes", "nativeFilmstrip", "faceSpotlight", "hideFilmstripOnCrop",
 ]);
 const enums: Record<string, readonly string[]> = {
   experimentalAiFinder: ["mode", "yunet", "yolo"],

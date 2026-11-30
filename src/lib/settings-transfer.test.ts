@@ -3,6 +3,10 @@ import { exportSettings, parseSettingsImport } from "./settings-transfer";
 import wisp from "./presets/wisp.json";
 const document = (values: unknown, version = 1) => JSON.stringify({ format: "opencull-settings", version, values });
 describe("portable settings", () => {
+  it("round-trips the automatic label and scope preferences", () => {
+    const values = { autoCullAutomatically: false, showScopes: true, showWhy: false };
+    expect(parseSettingsImport(exportSettings(values))).toEqual(values);
+  });
   it("round-trips the RapidRAW-inspired theme with the saved workspace sizes", () => {
     const values = { theme: "rapidraw", filmstripHeight: 286, sceneStripHeight: 245, showExif: true };
     expect(parseSettingsImport(exportSettings(values))).toEqual(values);

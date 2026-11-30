@@ -7,6 +7,7 @@ import * as fmt from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { Histogram as HistogramData, Photo } from "@/lib/types";
 import { HistogramGuard } from "./Histogram";
+import { PhotoScopes } from "./PhotoScopes";
 import { ThumbImage } from "./Thumb";
 
 /** The panel down the left: a histogram, then what the camera recorded. */
@@ -41,6 +42,7 @@ function Empty() {
 
 function Details({ photo, rapidraw }: { photo: Photo; rapidraw: boolean }) {
   const e = photo.exif;
+  const showScopes = useStore((s) => s.showScopes);
   const why = useStore((s) => (s.showWhy && s.aiAdvanced ? s.judged[photo.index]?.why : undefined));
   const comp = fmt.exposureComp(e?.exposureComp);
   const taken = fmt.cameraDate(e?.date);
@@ -50,6 +52,7 @@ function Details({ photo, rapidraw }: { photo: Photo; rapidraw: boolean }) {
 
   return (
     <div className="metadata-details @container flex-1 space-y-4 overflow-y-auto p-3.5 select-text">
+      {showScopes && <PhotoScopes photo={photo} />}
       {rapidraw && (
         <Section title="File details">
           <div className="metadata-file-card">

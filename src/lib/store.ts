@@ -84,6 +84,7 @@ interface State {
   gridColumns: number;
   showExif: boolean;
   showHistogram: boolean;
+  showScopes: boolean;
   /** How wide the EXIF panel is, in pixels. */
   exifPanelWidth: number;
   showFilmstrip: boolean;
@@ -190,6 +191,7 @@ interface State {
   autoCullKind: ShootKind;
   /** The type last chosen, offered to the next folder that has none. */
   autoCullLastKind: ShootKind;
+  autoCullAutomatically: boolean;
   /** How many colours OpenCull did not set are waiting on a yes or no before auto-cull may replace them. */
   autocullAsk: number | null;
   autocullBusy: "colouring" | "clearing" | null;
@@ -264,7 +266,7 @@ interface Actions {
   setFlag(flag: Flag, targets?: number[]): void;
   setColor(color: Color, targets?: number[]): void;
   /** Colours the open folder's analysed photos. Asks first about colours it did not set. */
-  runAutoCull(replaceForeign?: boolean): Promise<void>;
+  runAutoCull(replaceForeign?: boolean, automatic?: boolean): Promise<void>;
   /** Sets the open folder's type of shoot, remembers it, and keeps it as the next folder's starting choice. */
   setAutoCullKind(kind: ShootKind): Promise<void>;
   /** Takes off the colours auto-cull set in the open folder. */
@@ -450,6 +452,7 @@ const PERSISTED = [
   "gridColumns",
   "showExif",
   "showHistogram",
+  "showScopes",
   "exifPanelWidth",
   "showFilmstrip",
   "showInfo",
@@ -486,6 +489,7 @@ const PERSISTED = [
   "autoRateMotionBlur",
   "showWhy",
   "autoCullLastKind",
+  "autoCullAutomatically",
   "showBackgroundFaces",
   "aiPause",
   "smartGroups",
@@ -563,14 +567,16 @@ function sorted(photos: Photo[], key: SortKey, ascending: boolean): number[] {
 
 /** The folder whose type of shoot was chosen since it opened: that choice stands, even before it is saved. */
 let kindChosenFor: string | null = null;
+let folderKindLookup: { session: number; done: Promise<void> } | null = null;
 
 /** Shows the folder's saved type of shoot once it is read, unless one was chosen meanwhile. */
 function lookUpFolderKind(folder: string) {
-  const asked = useStore.getState().autoCullKind;
-  api.autocullKind(folder).then(
+  const { session, autoCullKind: asked } = useStore.getState();
+  if (!session) return;
+  const done = api.autocullKind(folder).then(
     (kind) => {
       const s = useStore.getState();
-      if (kind && s.session?.folder === folder && kindChosenFor !== folder && s.autoCullKind === asked) {
+      if (kind && s.session?.id === session.id && kindChosenFor !== folder && s.autoCullKind === asked) {
         const changed = kind !== s.autoCullKind;
         useStore.setState({ autoCullKind: kind });
         if (changed) useStore.getState().rejudge();
@@ -578,9 +584,13 @@ function lookUpFolderKind(folder: string) {
     },
     () => {},
   );
+  folderKindLookup = { session: session.id, done };
 }
 
 export const useStore = create<Store>((set, get) => {
+  let lastAutomatic: { session: number; revision: number } | undefined;
+  let pauseAutomaticFor: number | undefined;
+
   /** Applies new marks to photos, records the step, and writes the sidecars. */
   function applyMarks(changes: { index: number; after: Marks }[], record = true) {
     const s = get();
@@ -940,6 +950,7 @@ export const useStore = create<Store>((set, get) => {
     gridColumns: load("gridColumns", 4),
     showExif: load("showExif", false),
     showHistogram: load("showHistogram", true),
+    showScopes: load("showScopes", false),
     exifPanelWidth: load("exifPanelWidth", 250),
     showFilmstrip: load("showFilmstrip", true),
     showInfo: load("showInfo", false),
@@ -1002,6 +1013,7 @@ export const useStore = create<Store>((set, get) => {
     motionRatingSkipped: new Set(),
     autoCullKind: load<ShootKind>("autoCullLastKind", "events"),
     autoCullLastKind: load<ShootKind>("autoCullLastKind", "events"),
+    autoCullAutomatically: load("autoCullAutomatically", true),
     autocullAsk: null,
     autocullBusy: null,
     comparing: 0,
@@ -1009,7 +1021,7 @@ export const useStore = create<Store>((set, get) => {
     judging: 0,
     judgeRevision: 0,
     judgeError: null,
-    showWhy: load("showWhy", false),
+    showWhy: load("showWhy", true),
     showBackgroundFaces: load("showBackgroundFaces", false),
     aiPause: load("aiPause", true),
     showFaces: load("showFaces", true),
@@ -1327,11 +1339,22 @@ export const useStore = create<Store>((set, get) => {
       applyMarks(list.map((index) => ({ index, after: { ...marksOf(s.photos[index]), color: value } })));
     },
 
-    async runAutoCull(replaceForeign) {
+    async runAutoCull(replaceForeign, automatic = false) {
+      const requestedSession = get().session?.id;
+      if (automatic && folderKindLookup && folderKindLookup.session === requestedSession) await folderKindLookup.done;
       const s = get();
-      if (!s.session || !s.aiEnabled || !s.aiAdvanced || s.autocullBusy || s.aiRunning || s.comparing > 0 || s.judging > 0) return;
+      if (!s.session || s.session.id !== requestedSession || !s.aiEnabled || !s.aiAdvanced || s.autocullBusy || s.aiRunning || s.comparing > 0 || s.judging > 0) return;
       const folder = s.session.folder;
       const sessionId = s.session.id;
+      const revision = s.judgeRevision;
+      if (automatic) {
+        if (!s.autoCullAutomatically || !sourceWritable(s.review) || s.selfTest || s.loading ||
+            s.metaProgress < 1 || s.copies > 0 || s.trashProgress || s.judgeError !== null || pauseAutomaticFor === sessionId) return;
+        if (lastAutomatic?.session === sessionId && lastAutomatic.revision === revision) return;
+        const ready = judgeable();
+        if (!ready.length || ready.some((i) => s.judged[i] === undefined)) return;
+        lastAutomatic = { session: sessionId, revision };
+      }
       set({ autocullBusy: "colouring" });
       try {
         // Colours only from a verdict on every photo that can be judged, asked
@@ -1348,13 +1371,21 @@ export const useStore = create<Store>((set, get) => {
           get().rejudge();
           return;
         }
-        const revision = s.judgeRevision;
         const owned = await api.autocullOwned(folder);
         // Verdicts asked for again, or still coming, while that was read: they
         // are no longer the ones checked above, so nothing is coloured.
         const after = get();
-        if (after.session?.id !== sessionId || after.judgeRevision !== revision || after.judging > 0) return;
-        const foreign = foreignColours(after.photos, owned);
+        if (after.session?.id !== sessionId || after.judgeRevision !== revision || after.judging > 0) {
+          if (automatic) lastAutomatic = undefined;
+          return;
+        }
+        if (automatic && (!after.autoCullAutomatically || !after.aiEnabled || !after.aiAdvanced ||
+            !sourceWritable(after.review) || after.loading || after.copies > 0 || after.trashProgress ||
+            after.aiRunning || after.comparing > 0 || after.judgeError !== null)) {
+          lastAutomatic = undefined;
+          return;
+        }
+        const foreign = automatic ? 0 : foreignColours(after.photos, owned);
         if (foreign > 0 && replaceForeign === undefined) { set({ autocullAsk: foreign }); return; }
         set({ autocullAsk: null });
         const now = get();
@@ -1362,10 +1393,13 @@ export const useStore = create<Store>((set, get) => {
         const applied: { path: string; version: string; color: Color }[] = [];
         for (const p of now.photos) {
           const v = now.judged[p.index];
-          if (!v || !colourable(p, owned, replaceForeign === true)) continue;
+          if (!v || !colourable(p, owned, !automatic && replaceForeign === true)) continue;
+          if (automatic && p.color !== "none" && owned[p.display]?.version !== p.version) continue;
+          if (automatic && p.color === v.color) continue;
           changes.push({ index: p.index, after: { ...marksOf(p), color: v.color } });
           applied.push({ path: p.display, version: p.version, color: v.color });
         }
+        if (!changes.length && automatic) return;
         applyMarks(changes);
         try {
           await api.autocullSetOwned(folder, ownedAfter(owned, applied));
@@ -1397,6 +1431,7 @@ export const useStore = create<Store>((set, get) => {
       if (!s.session || s.autocullBusy) return;
       const folder = s.session.folder;
       const sessionId = s.session.id;
+      pauseAutomaticFor = sessionId;
       set({ autocullBusy: "clearing" });
       try {
         const owned = await api.autocullOwned(folder);
@@ -1413,7 +1448,7 @@ export const useStore = create<Store>((set, get) => {
     },
 
     rejudge() {
-      set((s) => ({ judgeError: null, judgeRevision: s.judgeRevision + 1 }));
+      set((s) => ({ judged: [], judgeError: null, judgeRevision: s.judgeRevision + 1 }));
       judge(judgeable());
     },
 

@@ -281,7 +281,7 @@ function SettingsBody({ tab, onTab, ...shortcutProps }: { tab: SettingsTab; onTa
     }
   };
 
-  const toggle = (key: "spaceZoomToFace" | "speedCullAlways" | "showRatingBar" | "keepZoom" | "instantZoom" | "rgbHistogram" | "warmAhead" | "aiEnabled" | "aiAdvanced" | "showWhy" | "showBackgroundFaces" | "aiPause" | "smartGroups" | "embedInJpeg" | "checkForUpdates", label?: string) => (
+  const toggle = (key: "spaceZoomToFace" | "speedCullAlways" | "showRatingBar" | "keepZoom" | "instantZoom" | "rgbHistogram" | "warmAhead" | "aiEnabled" | "aiAdvanced" | "showWhy" | "autoCullAutomatically" | "showBackgroundFaces" | "aiPause" | "smartGroups" | "embedInJpeg" | "checkForUpdates", label?: string) => (
     <Switch aria-label={label} checked={s[key]} onCheckedChange={(on) => set(key, on)} />
   );
   const boxKey = isMac ? "⌘ Command" : "Ctrl";
@@ -404,6 +404,14 @@ function SettingsBody({ tab, onTab, ...shortcutProps }: { tab: SettingsTab; onTa
             control={toggle("rgbHistogram")}
           />
           <Setting
+            title="Waveform and face vectorscope"
+            detail="Shows brightness across the visible photo and colour around detected faces in Metadata."
+            control={<Switch aria-label="Waveform and face vectorscope" checked={s.showScopes} onCheckedChange={(on) => {
+              set("showScopes", on);
+              if (on) set("showExif", true);
+            }} />}
+          />
+          <Setting
             title="Files to cull"
             detail="For RAW + JPEG cameras: show each pair as one photo (rated and moved together), or just one kind."
             control={
@@ -506,11 +514,25 @@ function SettingsBody({ tab, onTab, ...shortcutProps }: { tab: SettingsTab; onTa
           />
           <ExperimentalAiFinderSettings />
           {s.aiAdvanced && (
-            <Setting
-              title="Show why"
-              detail="Shows why each photo ranked where it did."
-              control={toggle("showWhy", "Show why")}
-            />
+            <>
+              <Setting
+                title="Show why"
+                detail="Shows why each photo ranked where it did in the Metadata panel."
+                control={toggle("showWhy", "Show why")}
+              />
+              <Setting
+                title="Auto-label when judging finishes"
+                detail="Colour-labels photos in the open folder and keeps existing manual colours. Clearing AI labels pauses automatic labelling until you reopen the folder."
+                control={toggle("autoCullAutomatically", "Auto-label when judging finishes")}
+              />
+              <Setting
+                title="Apply AI colour labels"
+                detail="Run Auto-label manually for the open folder."
+                control={<Button variant="outline" size="sm"
+                  disabled={!s.session || !s.aiEnabled || s.aiRunning || s.comparing > 0 || s.judging > 0 || s.autocullBusy !== null}
+                  onClick={() => void s.runAutoCull()}>Apply labels</Button>}
+              />
+            </>
           )}
           <Setting
             title="Show background faces"

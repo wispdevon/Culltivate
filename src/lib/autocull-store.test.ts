@@ -31,6 +31,47 @@ function lone(index: number): Photo {
 describe("Auto-label in the store", () => {
   beforeEach(() => { vi.restoreAllMocks(); vi.spyOn(api, "setMarks").mockResolvedValue(undefined as never); vi.spyOn(api, "autocullSetOwned").mockResolvedValue(); });
 
+  it("automatically labels only eligible colours once per completed judgement", async () => {
+    reset([{ ...lone(0), color: "blue" }, lone(1), { ...lone(2), color: "green" }]);
+    useStore.setState({ autoCullAutomatically: true, judged: [verdict("/f/0.ARW", "red"), verdict("/f/1.ARW", "yellow"), verdict("/f/2.ARW", "red")] });
+    const owned = vi.spyOn(api, "autocullOwned").mockResolvedValue({ "/f/2.ARW": { version: "old", color: "green" } });
+    await useStore.getState().runAutoCull(false, true);
+    await useStore.getState().runAutoCull(false, true);
+    expect(owned).toHaveBeenCalledTimes(1);
+    expect(useStore.getState().autocullAsk).toBeNull();
+    expect(useStore.getState().photos.map((p) => p.color)).toEqual(["blue", "yellow", "green"]);
+  });
+
+  it("waits for judgement and respects disabling and clearing the automatic labels", async () => {
+    reset([photo(0)]);
+    const owned = vi.spyOn(api, "autocullOwned").mockResolvedValue({});
+    useStore.setState({ autoCullAutomatically: true });
+    await useStore.getState().runAutoCull(false, true);
+    useStore.setState({ autoCullAutomatically: false, judged: [verdict("/f/0.ARW", "red")] });
+    await useStore.getState().runAutoCull(false, true);
+    expect(owned).not.toHaveBeenCalled();
+    useStore.setState({ autoCullAutomatically: true });
+    await useStore.getState().runAutoCull(false, true);
+    expect(useStore.getState().photos[0].color).toBe("red");
+    owned.mockResolvedValue({ "/f/0.ARW": { version: "v1", color: "red" } });
+    await useStore.getState().clearAutoCull();
+    useStore.setState({ judgeRevision: 2 });
+    await useStore.getState().runAutoCull(false, true);
+    expect(useStore.getState().photos[0].color).toBe("none");
+  });
+
+  it("leaves read-only card sessions alone", async () => {
+    reset([lone(0)]);
+    const owned = vi.spyOn(api, "autocullOwned").mockResolvedValue({});
+    useStore.setState({ autoCullAutomatically: true, judged: [verdict("/f/0.ARW", "red")], review: { stage: "in-place" } as never });
+    try {
+      await useStore.getState().runAutoCull(false, true);
+      expect(owned).not.toHaveBeenCalled();
+      expect(api.setMarks).not.toHaveBeenCalled();
+    } finally {
+      useStore.setState({ review: null });
+    }
+  });
   it("asks before replacing colours it did not set, and leaves them until told", async () => {
     reset([photo(0, "blue"), photo(1)]);
     vi.spyOn(api, "autocullOwned").mockResolvedValue({});

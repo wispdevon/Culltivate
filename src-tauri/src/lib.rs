@@ -218,6 +218,7 @@ pub fn run() {
             commands::set_framing,
             commands::move_to_trash,
             commands::histogram,
+            commands::scope_preview,
             commands::folder_cover,
             commands::folders_exist,
             commands::cache_usage,

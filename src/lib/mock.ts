@@ -261,6 +261,10 @@ export const mock: Backend = {
     const bell = (centre: number) => Array.from({ length: 256 }, (_, x) => Math.round(900 * Math.exp(-((x - centre) ** 2) / 2600)));
     return later({ r: bell(90 + (seed % 60)), g: bell(110 + (seed % 40)), b: bell(140 - (seed % 50)), luma: bell(112) });
   },
+  scopePreview: async (photo) => {
+    const response = await fetch(mock.url("thumb", photo, 320));
+    return response.blob();
+  },
   folderCover: () => later(images.slice(0, 4)),
   foldersExist: (paths) => later(paths.map(() => true)),
   cacheUsage: () => later({ bytes: 1_250_000_000, count: 31_400, limit: 5 * 1024 ** 3 }),

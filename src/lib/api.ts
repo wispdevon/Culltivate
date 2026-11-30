@@ -225,6 +225,7 @@ export interface Backend {
    */
   onFramingNotSaved(handler: (path: string, why: string, lost: boolean) => void): () => void;
   histogram(path: string, version: string, view?: { framing: Framing; fullWidth: number; fullHeight: number }): Promise<Histogram>;
+  scopePreview(photo: Pick<Scanned, "display" | "version">): Promise<Blob>;
   folderCover(path: string): Promise<Scanned[]>;
   foldersExist(paths: string[]): Promise<boolean[]>;
   cacheUsage(): Promise<CacheUsage>;
@@ -381,6 +382,7 @@ const tauri: Backend = {
     };
   },
   histogram: (path, version, view) => invoke("histogram", { path, version, view: view ?? null }),
+  scopePreview: async ({ display, version }) => new Blob([await invoke<ArrayBuffer>("scope_preview", { path: display, version })], { type: "image/jpeg" }),
   folderCover: (path) => invoke("folder_cover", { path }),
   foldersExist: (paths) => invoke("folders_exist", { paths }),
   cacheUsage: () => invoke("cache_usage"),

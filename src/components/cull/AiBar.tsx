@@ -1,6 +1,5 @@
-import { Eraser, PartyPopper, Trophy, Users, Wand2, type LucideIcon } from "lucide-react";
+import { Eraser, PartyPopper, Trophy, Users, type LucideIcon } from "lucide-react";
 
-import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useStore } from "@/lib/store";
 import type { ShootKind } from "@/lib/types";
@@ -13,29 +12,12 @@ const SHOOT_KINDS: { kind: ShootKind; label: string; Icon: LucideIcon }[] = [
 
 const button = "flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium text-[var(--ui-text-cccccc)] hover:bg-white/10 disabled:opacity-40";
 
-/** A small on/off with its name beside it, short enough for the toolbar. */
-function Toggle({ id, label, checked, onChange, labelClass = "" }: { id: string; label: string; checked: boolean; onChange: (on: boolean) => void; labelClass?: string }) {
-  return (
-    // The name is also the tooltip, for windows too narrow to show it.
-    <span className="flex shrink-0 items-center gap-1.5" title={label}>
-      <Switch id={id} size="sm" checked={checked} onCheckedChange={onChange} aria-label={label} />
-      <label htmlFor={id} className={`cursor-pointer whitespace-nowrap text-[11px] font-medium text-[var(--ui-text-cccccc)] ${labelClass}`}>
-        {label}
-      </label>
-    </span>
-  );
-}
-
 /**
  * The AI's controls, opened from the AI button, which shows only with
- * Advanced AI on: the shoot type, Show why, and Auto-label with Clear.
+ * Advanced AI on: shoot type and a way to clear AI colour labels.
  */
 export function AiBar() {
-  const showWhy = useStore((s) => s.showWhy);
   const busy = useStore((s) => s.autocullBusy);
-  // Until the scan and every burst comparison are done, some photos would go without their burst.
-  const scanning = useStore((s) => s.aiRunning || s.comparing > 0);
-  const judging = useStore((s) => s.judging > 0);
   const kind = useStore((s) => s.autoCullKind);
   const current = SHOOT_KINDS.find((choice) => choice.kind === kind) ?? SHOOT_KINDS[0];
   const s = useStore.getState();
@@ -73,21 +55,6 @@ export function AiBar() {
             ))}
           </div>
           {sep}
-          <Toggle id="aibar-show-why" label="Show why" labelClass="hidden xl:inline" checked={showWhy} onChange={(on) => {
-            s.set("showWhy", on);
-            // The reason is shown in the left panel, so turning this on opens it; turning it off leaves the panel as it is.
-            if (on) s.set("showExif", true);
-          }} />
-          {sep}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button type="button" className={button} disabled={busy !== null || scanning || judging} onClick={() => void s.runAutoCull()}>
-                <Wand2 className="size-3.5" />
-                <span className="hidden xl:inline">{busy === "colouring" ? "Labelling…" : "Auto-label"}</span>
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>{scanning ? "Waits for the AI scan to finish" : judging ? "Waits for the AI to finish judging" : "Colour-label this folder from the AI's judgement"}</TooltipContent>
-          </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
               <button type="button" className={button} disabled={busy !== null} onClick={() => void s.clearAutoCull()}>

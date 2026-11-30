@@ -1544,6 +1544,19 @@ pub struct HistogramView {
     full_height: u32,
 }
 
+/// The same small local thumbnail used by the histogram, for WebView pixel sampling.
+#[tauri::command]
+pub async fn scope_preview(app: AppState<'_>, path: String, version: String) -> Result<tauri::ipc::Response, String> {
+    let previews = app.previews.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let wanted = Wanted { path: PathBuf::from(path), version, tier: Tier::Thumb(320) };
+        let served = previews.get_blocking(wanted, Priority::Now)?;
+        Ok(tauri::ipc::Response::new(served.bytes.clone()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// How a photo's tones are distributed, counted from its thumbnail. A few
 /// hundred pixels across is plenty for a distribution, and is already made.
 #[tauri::command]

@@ -144,4 +144,23 @@ export function useFaceScan(): void {
     if (!enabled || session === null) return;
     return scanFolder(session, advanced, motionBlur, finder);
   }, [enabled, session, advanced, finder, motionBlur]);
+
+  useEffect(() => {
+    if (!enabled || !advanced || session === null) return;
+    let timer: number | undefined;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void useStore.getState().runAutoCull(false, true), 180);
+    };
+    const unsubscribe = useStore.subscribe((state, prev) => {
+      if (state.judged !== prev.judged || state.aiRunning !== prev.aiRunning ||
+          state.judgeRevision !== prev.judgeRevision || state.judging !== prev.judging ||
+          state.comparing !== prev.comparing || state.autocullBusy !== prev.autocullBusy ||
+          state.autoCullAutomatically !== prev.autoCullAutomatically ||
+          state.review?.stage !== prev.review?.stage || state.loading !== prev.loading ||
+          state.copies !== prev.copies || state.trashProgress !== prev.trashProgress) schedule();
+    });
+    schedule();
+    return () => { unsubscribe(); window.clearTimeout(timer); };
+  }, [enabled, advanced, session]);
 }
