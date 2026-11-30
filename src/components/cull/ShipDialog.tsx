@@ -425,6 +425,20 @@ function Ship() {
             <p className="break-all text-xs text-muted-foreground">{origin}</p>
           </Action>}
           {!syncImmich && <>
+          <Action title="Move or copy files" on={settings.moveOrCopy} onChange={(on) => change({ moveOrCopy: on })}>
+            <Choice label={settings.operation === "copy" ? "Copy files to…" : "Move files to…"}>
+              <DropdownMenuItem onSelect={() => change({ operation: "copy" })}>Copy files to…</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => change({ operation: "move" })}>Move files to…</DropdownMenuItem>
+            </Choice>
+            <div className="flex items-center gap-2">
+              {/* A path too long for the box shows its end, so the folder's own name stays in view. */}
+              <TailText className={cn("flex-1 rounded-md bg-black/25 px-3 py-2 text-left text-xs", settings.destination ? "text-[#d9d9d9]" : "text-[#737373]")} text={settings.destination ?? "Choose a destination folder"} />
+              <button type="button" onClick={() => void browse()} className="shrink-0 rounded-md bg-white/[0.08] px-3 py-2 text-xs font-medium text-[#d9d9d9] hover:bg-white/[0.12]">
+                Browse
+              </button>
+            </div>
+          </Action>
+
           <Action title="Open in editing program" on={settings.openInApp} onChange={(on) => change({ openInApp: on })}>
             <Choice label={editor?.name ?? "Choose a program"}>
               {apps.map((app) => (
@@ -448,20 +462,6 @@ function Ship() {
                 ))}
               </Choice>
             )}
-          </Action>
-
-          <Action title="Move or copy files" on={settings.moveOrCopy} onChange={(on) => change({ moveOrCopy: on })}>
-            <Choice label={settings.operation === "copy" ? "Copy files to…" : "Move files to…"}>
-              <DropdownMenuItem onSelect={() => change({ operation: "copy" })}>Copy files to…</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => change({ operation: "move" })}>Move files to…</DropdownMenuItem>
-            </Choice>
-            <div className="flex items-center gap-2">
-              {/* A path too long for the box shows its end, so the folder's own name stays in view. */}
-              <TailText className={cn("flex-1 rounded-md bg-black/25 px-3 py-2 text-left text-xs", settings.destination ? "text-[#d9d9d9]" : "text-[#737373]")} text={settings.destination ?? "Choose a destination folder"} />
-              <button type="button" onClick={() => void browse()} className="shrink-0 rounded-md bg-white/[0.08] px-3 py-2 text-xs font-medium text-[#d9d9d9] hover:bg-white/[0.12]">
-                Browse
-              </button>
-            </div>
           </Action>
           </>}
         </section>
