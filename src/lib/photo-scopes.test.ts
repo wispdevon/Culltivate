@@ -7,6 +7,17 @@ const photo = { fullWidth: 2, fullHeight: 2, framing: PLAIN };
 const area = { x: 0, y: 0, w: 0.5, h: 0.5 };
 const total = (values: Uint32Array) => values.reduce((sum, value) => sum + value, 0);
 
+it("measures only the scopes requested", () => {
+  const waveform = measurePhotoScopes(pixels, 2, 2, photo, [area], { waveform: true, vectorscopes: false });
+  expect(total(waveform.waveform.r)).toBe(4);
+  expect(waveform.imageVector).toHaveLength(0);
+  expect(waveform.faceVector).toHaveLength(0);
+  const vectors = measurePhotoScopes(pixels, 2, 2, photo, [area], { waveform: false, vectorscopes: true });
+  expect(vectors.waveform.r).toHaveLength(0);
+  expect(total(vectors.imageVector)).toBe(4);
+  expect(total(vectors.faceVector)).toBe(1);
+});
+
 it("counts the visible frame in all three waveform channels and bins face pixels once", () => {
   const measured = measurePhotoScopes(pixels, 2, 2, photo, [area, area]);
   expect(Object.values(measured.waveform).map(total)).toEqual([4, 4, 4]);

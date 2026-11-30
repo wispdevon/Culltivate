@@ -403,14 +403,17 @@ function SettingsBody({ tab, onTab, ...shortcutProps }: { tab: SettingsTab; onTa
             detail="Shows red, green and blue; off shows one brightness curve."
             control={toggle("rgbHistogram")}
           />
-          <Setting
-            title="Waveform and vectorscopes"
-            detail="Shows an RGB waveform and separate colour scopes for the visible image and detected faces in Metadata."
-            control={<Switch aria-label="Waveform and vectorscopes" checked={s.showScopes} onCheckedChange={(on) => {
-              set("showScopes", on);
-              if (on) set("showExif", true);
-            }} />}
-          />
+          {([
+            ["showWaveform", "RGB waveform", "Shows the preview’s red, green and blue levels across the visible photo in Metadata."],
+            ["showVectorscopes", "Image and face vectorscopes", "Shows colour scopes for the visible photo and detected faces in Metadata."],
+          ] as const).map(([key, title, detail]) => (
+            <Setting key={key} title={title} detail={detail}
+              control={<Switch aria-label={title} checked={s[key]} onCheckedChange={(on) => {
+                set(key, on);
+                if (on) set("showExif", true);
+              }} />}
+            />
+          ))}
           <Setting
             title="Files to cull"
             detail="For RAW + JPEG cameras: show each pair as one photo (rated and moved together), or just one kind."

@@ -42,7 +42,8 @@ function Empty() {
 
 function Details({ photo, rapidraw }: { photo: Photo; rapidraw: boolean }) {
   const e = photo.exif;
-  const showScopes = useStore((s) => s.showScopes);
+  const showWaveform = useStore((s) => s.showWaveform);
+  const showVectorscopes = useStore((s) => s.showVectorscopes);
   const why = useStore((s) => (s.showWhy && s.aiAdvanced ? s.judged[photo.index]?.why : undefined));
   const comp = fmt.exposureComp(e?.exposureComp);
   const taken = fmt.cameraDate(e?.date);
@@ -52,7 +53,7 @@ function Details({ photo, rapidraw }: { photo: Photo; rapidraw: boolean }) {
 
   return (
     <div className="metadata-details @container flex-1 space-y-4 overflow-y-auto p-3.5 select-text">
-      {showScopes && <PhotoScopes photo={photo} />}
+      {(showWaveform || showVectorscopes) && <PhotoScopes photo={photo} waveform={showWaveform} vectorscopes={showVectorscopes} />}
       {rapidraw && (
         <Section title="File details">
           <div className="metadata-file-card">

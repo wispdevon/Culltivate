@@ -84,7 +84,8 @@ interface State {
   gridColumns: number;
   showExif: boolean;
   showHistogram: boolean;
-  showScopes: boolean;
+  showWaveform: boolean;
+  showVectorscopes: boolean;
   /** How wide the EXIF panel is, in pixels. */
   exifPanelWidth: number;
   showFilmstrip: boolean;
@@ -452,7 +453,8 @@ const PERSISTED = [
   "gridColumns",
   "showExif",
   "showHistogram",
-  "showScopes",
+  "showWaveform",
+  "showVectorscopes",
   "exifPanelWidth",
   "showFilmstrip",
   "showInfo",
@@ -588,6 +590,7 @@ function lookUpFolderKind(folder: string) {
 }
 
 export const useStore = create<Store>((set, get) => {
+  const legacyScopes = load("showScopes", false);
   let lastAutomatic: { session: number; revision: number } | undefined;
   let pauseAutomaticFor: number | undefined;
 
@@ -950,7 +953,8 @@ export const useStore = create<Store>((set, get) => {
     gridColumns: load("gridColumns", 4),
     showExif: load("showExif", false),
     showHistogram: load("showHistogram", true),
-    showScopes: load("showScopes", false),
+    showWaveform: load("showWaveform", legacyScopes),
+    showVectorscopes: load("showVectorscopes", legacyScopes),
     exifPanelWidth: load("exifPanelWidth", 250),
     showFilmstrip: load("showFilmstrip", true),
     showInfo: load("showInfo", false),

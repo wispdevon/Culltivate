@@ -38,14 +38,19 @@ export const VECTOR_BARS = VECTOR_TARGETS.map((target) => ({
 
 type FramedPhoto = Pick<Photo, "fullWidth" | "fullHeight" | "framing">;
 
-export function measurePhotoScopes(pixels: Uint8ClampedArray, width: number, height: number, photo: FramedPhoto, faces: readonly ZoomRegion[]) {
+export function measurePhotoScopes(pixels: Uint8ClampedArray, width: number, height: number, photo: FramedPhoto, regions: readonly ZoomRegion[],
+  enabled = { waveform: true, vectorscopes: true },
+) {
+  const waveformBins = enabled.waveform ? SCOPE_WIDTH * WAVEFORM_HEIGHT : 0;
+  const vectorBins = enabled.vectorscopes ? VECTOR_SIZE * VECTOR_SIZE : 0;
   const waveform = {
-    r: new Uint32Array(SCOPE_WIDTH * WAVEFORM_HEIGHT),
-    g: new Uint32Array(SCOPE_WIDTH * WAVEFORM_HEIGHT),
-    b: new Uint32Array(SCOPE_WIDTH * WAVEFORM_HEIGHT),
+    r: new Uint32Array(waveformBins),
+    g: new Uint32Array(waveformBins),
+    b: new Uint32Array(waveformBins),
   };
-  const imageVector = new Uint32Array(VECTOR_SIZE * VECTOR_SIZE);
-  const faceVector = new Uint32Array(VECTOR_SIZE * VECTOR_SIZE);
+  const imageVector = new Uint32Array(vectorBins);
+  const faceVector = new Uint32Array(vectorBins);
+  const faces = enabled.vectorscopes ? regions : [];
   const mask = new Uint8Array(faces.length ? width * height : 0);
   let facePixels = 0;
 
@@ -79,16 +84,20 @@ export function measurePhotoScopes(pixels: Uint8ClampedArray, width: number, hei
       const at = index * 4;
       if (pixels[at + 3] === 0) continue;
       const r = pixels[at] / 255, g = pixels[at + 1] / 255, b = pixels[at + 2] / 255;
-      const column = Math.round(shownX * (SCOPE_WIDTH - 1));
-      waveform.r[Math.round((1 - r) * (WAVEFORM_HEIGHT - 1)) * SCOPE_WIDTH + column]++;
-      waveform.g[Math.round((1 - g) * (WAVEFORM_HEIGHT - 1)) * SCOPE_WIDTH + column]++;
-      waveform.b[Math.round((1 - b) * (WAVEFORM_HEIGHT - 1)) * SCOPE_WIDTH + column]++;
-      const chroma = vectorPosition(r, g, b);
-      const bin = Math.round(chroma.y) * VECTOR_SIZE + Math.round(chroma.x);
-      imageVector[bin]++;
-      if (mask[index]) {
-        faceVector[bin]++;
-        facePixels++;
+      if (enabled.waveform) {
+        const column = Math.round(shownX * (SCOPE_WIDTH - 1));
+        waveform.r[Math.round((1 - r) * (WAVEFORM_HEIGHT - 1)) * SCOPE_WIDTH + column]++;
+        waveform.g[Math.round((1 - g) * (WAVEFORM_HEIGHT - 1)) * SCOPE_WIDTH + column]++;
+        waveform.b[Math.round((1 - b) * (WAVEFORM_HEIGHT - 1)) * SCOPE_WIDTH + column]++;
+      }
+      if (enabled.vectorscopes) {
+        const chroma = vectorPosition(r, g, b);
+        const bin = Math.round(chroma.y) * VECTOR_SIZE + Math.round(chroma.x);
+        imageVector[bin]++;
+        if (mask[index]) {
+          faceVector[bin]++;
+          facePixels++;
+        }
       }
     }
   }

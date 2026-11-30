@@ -12,7 +12,7 @@ const booleanKeys = new Set([
   "experimentalFaceOutlines", "experimentalFaceSpotlight",
   // Ingest contribution preference; retain it in backups without exposing a control here.
   "rememberViewMode", "sortAscending", "ingestSortAscending", "ignoreVideos", "showExif", "showHistogram", "showFilmstrip", "showInfo", "showRatingBar", "showFilterBar", "experimentalNativeFilmstrip", "experimentalSmoothZoom", "experimentalTransitions", "experimentalHideFilmstripOnCrop", "includeSubfolders", "embedInJpeg", "askBeforeTrash", "checkForUpdates", "warmAhead", "speedCullAlways", "keepZoom", "instantZoom", "rgbHistogram", "aiEnabled", "aiAdvanced", "showBackgroundFaces", "aiPause", "smartGroups", "showFaces", "visualThemeFont",
-  "showAiBar", "showWhy", "autoCullAutomatically", "showScopes", "nativeFilmstrip", "faceSpotlight", "hideFilmstripOnCrop",
+  "showAiBar", "showWhy", "autoCullAutomatically", "showScopes", "showWaveform", "showVectorscopes", "nativeFilmstrip", "faceSpotlight", "hideFilmstripOnCrop",
 ]);
 const enums: Record<string, readonly string[]> = {
   experimentalAiFinder: ["mode", "yunet", "yolo"],
@@ -33,6 +33,15 @@ function valid(key: string, value: unknown): boolean {
   if (key === "shortcuts") return record(value) && Object.entries(value).every(([action, combo]) => Object.hasOwn(DEFAULTS, action) && record(combo) && Object.keys(combo).every((k) => ["code", "mod", "alt", "shift"].includes(k)) && typeof combo.code === "string" && /^[A-Za-z0-9]*$/.test(combo.code) && combo.code.length <= 40 && ["mod", "alt", "shift"].every((k) => combo[k] === undefined || typeof combo[k] === "boolean"));
   return false;
 }
+function migratePortableSettings(values: Record<string, unknown>): Record<string, unknown> {
+  const { showScopes, ...settings } = migrateAppearance(values);
+  if (typeof showScopes === "boolean") {
+    if (typeof settings.showWaveform !== "boolean") settings.showWaveform = showScopes;
+    if (typeof settings.showVectorscopes !== "boolean") settings.showVectorscopes = showScopes;
+  }
+  return settings;
+}
+
 export function parseSettingsImport(text: string): Record<string, unknown> {
   if (new TextEncoder().encode(text).length > SETTINGS_FILE_LIMIT) throw new Error("Settings files must be smaller than 1 MB.");
   let data: unknown;
@@ -44,7 +53,7 @@ export function parseSettingsImport(text: string): Record<string, unknown> {
     if (!known(key)) throw new Error(`Unsupported setting: ${key}`);
     if (!valid(key, value)) throw new Error(`Invalid value for setting: ${key}`);
   }
-  const settings = migrateAppearance(Object.fromEntries(entries));
+  const settings = migratePortableSettings(Object.fromEntries(entries));
   for (const [legacy, current] of [
     ["experimentalHideFilmstripOnCrop", "hideFilmstripOnCrop"],
     ["nativeFilmstrip", "experimentalNativeFilmstrip"],
@@ -58,6 +67,6 @@ export function parseSettingsImport(text: string): Record<string, unknown> {
   return settings;
 }
 export function exportSettings(values: Record<string, unknown>): string {
-  const portable = Object.fromEntries(Object.entries(migrateAppearance(values)).filter(([key, value]) => known(key) && valid(key, value)));
+  const portable = Object.fromEntries(Object.entries(migratePortableSettings(values)).filter(([key, value]) => known(key) && valid(key, value)));
   return JSON.stringify({ format: "opencull-settings", version: 1, values: portable }, null, 2);
 }

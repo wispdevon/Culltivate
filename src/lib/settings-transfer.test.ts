@@ -3,9 +3,16 @@ import { exportSettings, parseSettingsImport } from "./settings-transfer";
 import wisp from "./presets/wisp.json";
 const document = (values: unknown, version = 1) => JSON.stringify({ format: "opencull-settings", version, values });
 describe("portable settings", () => {
-  it("round-trips the automatic label and scope preferences", () => {
-    const values = { autoCullAutomatically: false, showScopes: true, showWhy: false };
+  it("round-trips the automatic label and independent scope preferences", () => {
+    const values = { autoCullAutomatically: false, showWaveform: true, showVectorscopes: false, showWhy: false };
     expect(parseSettingsImport(exportSettings(values))).toEqual(values);
+  });
+  it("migrates the combined scope switch without overriding explicit choices", () => {
+    expect(parseSettingsImport(document({ showScopes: true, showWaveform: false })))
+      .toEqual({ showWaveform: false, showVectorscopes: true });
+    expect(JSON.parse(exportSettings({ showScopes: false, showVectorscopes: true })).values)
+      .toEqual({ showWaveform: false, showVectorscopes: true });
+    expect(() => parseSettingsImport(document({ showWaveform: "on" }))).toThrow();
   });
   it("round-trips the RapidRAW-inspired theme with the saved workspace sizes", () => {
     const values = { theme: "rapidraw", filmstripHeight: 286, sceneStripHeight: 245, showExif: true };

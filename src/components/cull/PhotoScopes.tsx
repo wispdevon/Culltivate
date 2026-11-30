@@ -17,8 +17,8 @@ const SCOPE_LABELS = {
 } as const;
 type ScopeKind = keyof typeof SCOPE_LABELS;
 
-export function PhotoScopes({ photo }: { photo: Photo }) {
-  const faces = useStore((s) => s.aiEnabled ? s.ai[photo.index]?.faces : undefined);
+export function PhotoScopes({ photo, waveform, vectorscopes }: { photo: Photo; waveform: boolean; vectorscopes: boolean }) {
+  const faces = useStore((s) => vectorscopes && s.aiEnabled ? s.ai[photo.index]?.faces : undefined);
   const video = isVideo(photo.path);
   const { display, version } = photo;
   const [sample, setSample] = useState<{ display: string; version: string; image: ImageData | null } | null>(null);
@@ -57,16 +57,18 @@ export function PhotoScopes({ photo }: { photo: Photo }) {
   const image = current ? sample.image : null;
   const { fullWidth, fullHeight, framing } = photo;
   const data = useMemo(() => image
-    ? measurePhotoScopes(image.data, image.width, image.height, { fullWidth, fullHeight, framing }, faces ?? NO_FACES)
-    : null, [image, fullWidth, fullHeight, framing, faces]);
+    ? measurePhotoScopes(image.data, image.width, image.height, { fullWidth, fullHeight, framing }, faces ?? NO_FACES, { waveform, vectorscopes })
+    : null, [image, fullWidth, fullHeight, framing, faces, waveform, vectorscopes]);
   const unavailable = video ? "Photos only" : current ? "Preview unavailable" : "Loading preview…";
 
   return (
     <section aria-label="Photo scopes" className="grid gap-2 @[12rem]:grid-cols-2">
-      <Scope kind="waveform" data={data} status={data ? undefined : unavailable} />
-      <Scope kind="imageVector" data={data} status={data ? undefined : unavailable} />
-      <Scope kind="faceVector" data={data}
-        status={data ? data.facePixels ? undefined : "No faces in view" : unavailable} />
+      {waveform && <Scope kind="waveform" data={data} status={data ? undefined : unavailable} />}
+      {vectorscopes && <>
+        <Scope kind="imageVector" data={data} status={data ? undefined : unavailable} />
+        <Scope kind="faceVector" data={data}
+          status={data ? data.facePixels ? undefined : "No faces in view" : unavailable} />
+      </>}
     </section>
   );
 }
