@@ -1499,7 +1499,13 @@ pub async fn lightroom_catalogs(handle: tauri::AppHandle) -> Result<Vec<String>,
 
 /// Opens photos in an editing program, or shows them in the file browser.
 #[tauri::command]
-pub async fn open_in_editor(editor: String, files: Vec<String>, catalog: Option<String>) -> Result<(), String> {
+pub async fn open_in_editor(
+    editor: String,
+    files: Vec<String>,
+    catalog: Option<String>,
+    graphics: tauri::State<'_, crate::graphics::Selection>,
+) -> Result<(), String> {
+    let graphics = graphics.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let files: Vec<PathBuf> = files.into_iter().map(PathBuf::from).collect();
         if files.is_empty() && editor != editors::RAPIDRAW {
@@ -1508,7 +1514,9 @@ pub async fn open_in_editor(editor: String, files: Vec<String>, catalog: Option<
         if editor == editors::FILE_BROWSER {
             return tauri_plugin_opener::reveal_items_in_dir(&files).map_err(|e| e.to_string());
         }
-        editors::open(&editor, &files, catalog.as_deref().map(Path::new))
+        editors::open(&editor, &files, catalog.as_deref().map(Path::new), |command| {
+            graphics.restore_editor_environment(command);
+        })
     })
     .await
     .map_err(|e| e.to_string())?

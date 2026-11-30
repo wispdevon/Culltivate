@@ -52,6 +52,8 @@ pub fn run() {
         eprintln!("[ai] CUDA requested; one shared model worker, CPU fallback on failure");
     }
     let graphics = graphics::initialize();
+    #[cfg(target_os = "linux")]
+    let graphics_profile = graphics.effective;
     let launch = Launch::from_args();
     let mut builder = tauri::Builder::default().plugin(tauri_plugin_opener::init()).plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_updater::Builder::new().build());
     if !launch.self_test {
@@ -74,14 +76,14 @@ pub fn run() {
                 webview.inner().set_cors_allowlist(&["opencull://localhost/*"]);
             })?;
             #[cfg(target_os = "linux")]
-            if graphics.effective != graphics::Profile::Auto {
+            if graphics_profile != graphics::Profile::Auto {
                 app.get_webview_window("main").expect("main window").with_webview(move |webview| {
                     use webkit2gtk::{SettingsExt, WebViewExt};
                     use webkit2gtk::glib::prelude::ObjectExt;
                     if let Some(settings) = webview.inner().settings() {
-                        let policy = if graphics.effective == graphics::Profile::Software { webkit2gtk::HardwareAccelerationPolicy::Never } else { webkit2gtk::HardwareAccelerationPolicy::Always };
+                        let policy = if graphics_profile == graphics::Profile::Software { webkit2gtk::HardwareAccelerationPolicy::Never } else { webkit2gtk::HardwareAccelerationPolicy::Always };
                         settings.set_hardware_acceleration_policy(policy);
-                        if graphics.effective == graphics::Profile::Nvidia {
+                        if graphics_profile == graphics::Profile::Nvidia {
                             settings.set_enable_webgl(true);
                             if settings.find_property("enable-2d-canvas-acceleration").is_some() { settings.set_property("enable-2d-canvas-acceleration", true); }
                         }

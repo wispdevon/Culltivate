@@ -244,24 +244,32 @@ fn rapidraw_launch(program: &Path, files: &[PathBuf]) -> Result<Launch, String> 
 }
 
 /// Opens `files` in the editor called `id`, after `catalog` if one is given.
-pub fn open(id: &str, files: &[PathBuf], catalog: Option<&Path>) -> Result<(), String> {
+pub fn open(
+    id: &str,
+    files: &[PathBuf],
+    catalog: Option<&Path>,
+    configure: impl Fn(&mut std::process::Command),
+) -> Result<(), String> {
     let editor = EDITORS.iter().find(|e| e.id == id).ok_or_else(|| format!("no editing program called {id}"))?;
     let program = installed_at(editor).ok_or_else(|| format!("{} is not installed on this computer", editor.name))?;
 
     if id == RAPIDRAW {
-        return start(&[rapidraw_launch(&program, files)?]);
+        return start(&[rapidraw_launch(&program, files)?], &configure);
     }
 
     if let Some(catalog) = catalog.filter(|c| editor.takes_catalog && c.exists()) {
-        start(&launches(&program, &[catalog.to_path_buf()]))?;
+        start(&launches(&program, &[catalog.to_path_buf()]), &configure)?;
         std::thread::sleep(CATALOG_HEAD_START);
     }
-    start(&launches(&program, files))
+    start(&launches(&program, files), &configure)
 }
 
-fn start(launches: &[Launch]) -> Result<(), String> {
+fn start(launches: &[Launch], configure: &impl Fn(&mut std::process::Command)) -> Result<(), String> {
     for l in launches {
-        std::process::Command::new(&l.program).args(&l.args).spawn().map_err(|e| format!("could not start {}: {e}", l.program.display()))?;
+        let mut command = std::process::Command::new(&l.program);
+        command.args(&l.args);
+        configure(&mut command);
+        command.spawn().map_err(|e| format!("could not start {}: {e}", l.program.display()))?;
     }
     Ok(())
 }
@@ -393,7 +401,7 @@ mod tests {
 
     #[test]
     fn an_unknown_editor_is_refused_rather_than_guessed_at() {
-        assert!(open("notAnEditor", &[PathBuf::from("/x.ARW")], None).is_err());
+        assert!(open("notAnEditor", &[PathBuf::from("/x.ARW")], None, |_| {}).is_err());
     }
 
     #[test]

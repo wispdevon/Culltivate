@@ -29,10 +29,23 @@ fn choose(args: impl Iterator<Item = String>, environment: Option<String>) -> Pr
         .and_then(Profile::parse)
         .unwrap_or(Profile::Auto)
 }
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Selection {
     pub requested: Profile,
     pub effective: Profile,
+    original_environment: Vec<(&'static str, Option<std::ffi::OsString>)>,
+}
+
+impl Selection {
+    pub(crate) fn restore_editor_environment(&self, command: &mut std::process::Command) {
+        for (name, original) in &self.original_environment {
+            if let Some(value) = original {
+                command.env(name, value);
+            } else {
+                command.env_remove(name);
+            }
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -73,6 +86,25 @@ pub fn initialize() -> Selection {
     #[cfg(not(target_os = "linux"))]
     let profile = requested;
     #[cfg(target_os = "linux")]
+    let mut original_environment = Vec::new();
+    #[cfg(not(target_os = "linux"))]
+    let original_environment = Vec::new();
+    #[cfg(target_os = "linux")]
+    let mut change = |name: &'static str, value: Option<&str>| {
+        let original = std::env::var_os(name);
+        if original.as_deref() == value.map(std::ffi::OsStr::new) {
+            return;
+        }
+        // WebKit reads these process-wide, so remember the incoming values
+        // for editors that need to choose their own rendering configuration.
+        original_environment.push((name, original));
+        if let Some(value) = value {
+            std::env::set_var(name, value);
+        } else {
+            std::env::remove_var(name);
+        }
+    };
+    #[cfg(target_os = "linux")]
     match profile {
         Profile::Nvidia => {
             // Keep accelerated compositing; only replace the failing GBM
@@ -82,34 +114,34 @@ pub fn initialize() -> Selection {
                 "WEBKIT_DISABLE_COMPOSITING_MODE",
                 "LIBGL_ALWAYS_SOFTWARE",
             ] {
-                std::env::remove_var(name);
+                change(name, None);
             }
-            std::env::set_var("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1");
-            std::env::set_var("WEBKIT_DMABUF_RENDERER_DISABLE_GBM", "1");
+            change("WEBKIT_DMABUF_RENDERER_FORCE_SHM", Some("1"));
+            change("WEBKIT_DMABUF_RENDERER_DISABLE_GBM", Some("1"));
             // WebKitGTK 2.54's Skia compositor flashed previous frames in
             // menus and zoom on the tested NVIDIA stack. Keep GPU composition
             // with the fallback compositor; preserve an explicit opt-in to Skia.
             if std::env::var_os("WEBKIT_USE_SKIA_FOR_COMPOSITION").is_none() {
-                std::env::set_var("WEBKIT_USE_SKIA_FOR_COMPOSITION", "0");
+                change("WEBKIT_USE_SKIA_FOR_COMPOSITION", Some("0"));
             }
             // GPU tile painting still corrupted thumbnail blocks after rapid
             // comparison scrolling on the tested NVIDIA/WebKitGTK stack.
             // Paint tiles on the CPU while keeping accelerated composition;
             // an explicit environment value can opt back into GPU painting.
             if std::env::var_os("WEBKIT_SKIA_ENABLE_CPU_RENDERING").is_none() {
-                std::env::set_var("WEBKIT_SKIA_ENABLE_CPU_RENDERING", "1");
+                change("WEBKIT_SKIA_ENABLE_CPU_RENDERING", Some("1"));
             }
             if std::env::var_os("GDK_BACKEND").is_none() && std::env::var_os("DISPLAY").is_some() {
-                std::env::set_var("GDK_BACKEND", "x11");
+                change("GDK_BACKEND", Some("x11"));
             }
-            std::env::set_var("__GLX_VENDOR_LIBRARY_NAME", "nvidia");
+            change("__GLX_VENDOR_LIBRARY_NAME", Some("nvidia"));
         }
         Profile::Compatibility => {
-            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+            change("WEBKIT_DISABLE_DMABUF_RENDERER", Some("1"));
         }
         Profile::Software => {
-            std::env::set_var("LIBGL_ALWAYS_SOFTWARE", "1");
-            std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+            change("LIBGL_ALWAYS_SOFTWARE", Some("1"));
+            change("WEBKIT_DISABLE_COMPOSITING_MODE", Some("1"));
         }
         Profile::Auto => {}
     }
@@ -117,6 +149,7 @@ pub fn initialize() -> Selection {
     Selection {
         requested,
         effective: profile,
+        original_environment,
     }
 }
 #[derive(Serialize)]
@@ -150,6 +183,55 @@ pub fn graphics_info(profile: tauri::State<Selection>) -> GraphicsInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn editor_launch_restores_the_incoming_graphics_environment() {
+        for profile in ["nvidia", "compatibility", "software"] {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "graphics::tests::editor_environment_child", "--nocapture"])
+                .env("OPENCULL_GRAPHICS", profile)
+                .env("OPENCULL_EDITOR_ENV_TEST_CHILD", "1")
+                .env("DISPLAY", ":91")
+                .env("WAYLAND_DISPLAY", "wayland-test")
+                .env("WEBKIT_USE_SKIA_FOR_COMPOSITION", "1")
+                .env("WEBKIT_DISABLE_COMPOSITING_MODE", "0")
+                .env_remove("GDK_BACKEND")
+                .env_remove("__GLX_VENDOR_LIBRARY_NAME")
+                .env_remove("LIBGL_ALWAYS_SOFTWARE")
+                .env_remove("WEBKIT_DMABUF_RENDERER_FORCE_SHM")
+                .env_remove("WEBKIT_DISABLE_DMABUF_RENDERER")
+                .status().unwrap();
+            assert!(status.success(), "{profile}");
+        }
+    }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn editor_environment_child() {
+        if std::env::var_os("OPENCULL_EDITOR_ENV_TEST_CHILD").is_none() {
+            return;
+        }
+        let selection = initialize();
+        let mut editor = std::process::Command::new("unused");
+        selection.restore_editor_environment(&mut editor);
+        let overrides: std::collections::HashMap<_, _> = editor.get_envs().collect();
+        for (name, original) in [
+            ("DISPLAY", Some(":91")),
+            ("WAYLAND_DISPLAY", Some("wayland-test")),
+            ("WEBKIT_USE_SKIA_FOR_COMPOSITION", Some("1")),
+            ("WEBKIT_DISABLE_COMPOSITING_MODE", Some("0")),
+            ("GDK_BACKEND", None),
+            ("__GLX_VENDOR_LIBRARY_NAME", None),
+            ("LIBGL_ALWAYS_SOFTWARE", None),
+            ("WEBKIT_DMABUF_RENDERER_FORCE_SHM", None),
+            ("WEBKIT_DISABLE_DMABUF_RENDERER", None),
+        ] {
+            let value = match overrides.get(std::ffi::OsStr::new(name)) {
+                Some(value) => value.map(std::ffi::OsStr::to_os_string),
+                None => std::env::var_os(name),
+            };
+            assert_eq!(value.as_deref(), original.map(std::ffi::OsStr::new), "{name}");
+        }
+    }
     #[cfg(target_os = "linux")]
     #[test]
     fn nvidia_compositor_default_and_explicit_override() {
