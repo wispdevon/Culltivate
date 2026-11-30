@@ -1869,7 +1869,12 @@ pub async fn review_copy(app: AppState<'_>, items: Vec<ReviewCopyItem>, sources:
 
         assert_eq!(result.failed.len(), 1);
         assert!(result.failed[0].contains("B.JPG"));
-        assert_eq!(completed.get(first.to_string_lossy().as_ref()), Some(&dest.join("A.JPG").to_string_lossy().into_owned()));
+        // Results use the resolved destination even when the temp directory is an alias.
+        let expected = dest.canonicalize().unwrap().join("A.JPG");
+        assert_eq!(
+            completed.get(first.to_string_lossy().as_ref()).map(String::as_str),
+            Some(expected.to_string_lossy().as_ref()),
+        );
         assert_eq!(std::fs::read(&first).unwrap(), b"first photo");
         assert_eq!(std::fs::read(dest.join("A.JPG")).unwrap(), b"first photo");
 
@@ -1901,8 +1906,12 @@ pub async fn review_copy(app: AppState<'_>, items: Vec<ReviewCopyItem>, sources:
         assert_eq!(result.failed.len(), 1);
         assert!(result.failed[0].contains("outside.JPG"));
         assert_eq!(progress.borrow().as_slice(), &[1, 2]);
-        assert_eq!(completed.get(valid.to_string_lossy().as_ref()), Some(&dest.join("A.JPG").to_string_lossy().into_owned()));
-        assert_eq!(result.placed, [dest.join("A.JPG")]);
+        let expected = dest.canonicalize().unwrap().join("A.JPG");
+        assert_eq!(
+            completed.get(valid.to_string_lossy().as_ref()).map(String::as_str),
+            Some(expected.to_string_lossy().as_ref()),
+        );
+        assert_eq!(result.placed, [expected]);
         assert_eq!(std::fs::read(dest.join("A.JPG")).unwrap(), b"valid photo");
         assert!(!dest.join("outside.JPG").exists());
         assert_eq!(std::fs::read(&valid).unwrap(), b"valid photo");
@@ -1939,7 +1948,11 @@ pub async fn review_copy(app: AppState<'_>, items: Vec<ReviewCopyItem>, sources:
         ).unwrap();
 
         assert!(result.failed.is_empty());
-        assert_eq!(completed.get(first.to_string_lossy().as_ref()), Some(&dest.join("A.JPG").to_string_lossy().into_owned()));
+        let expected = dest.canonicalize().unwrap().join("A.JPG");
+        assert_eq!(
+            completed.get(first.to_string_lossy().as_ref()).map(String::as_str),
+            Some(expected.to_string_lossy().as_ref()),
+        );
         assert!(!completed.contains_key(second.to_string_lossy().as_ref()));
         assert!(dest.join("A.JPG").exists());
         assert!(!dest.join("B.JPG").exists());
