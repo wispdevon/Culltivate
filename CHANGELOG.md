@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.2 — Workspace and photo scopes
+
+- Enable the RGB waveform and the image and face vectorscopes separately in
+  **Settings → Culling**. Both are off by default. The vectorscopes include
+  BT.709 colour targets and a skin-tone guide.
+- Choose the RapidRAW-inspired workspace for compact camera details and a
+  full-width bottom filmstrip.
+- Zoom toward the upper half of a face or assign **Zoom to edge** in Keyboard
+  settings to inspect the edge nearest the pointer.
+- Switch shoot types directly in the toolbar. Show why starts on, and Advanced
+  AI can label automatically while preserving manually assigned colours.
+
 ## 0.8.1 — RapidRAW and Ship fixes
 
 - Launch RapidRAW with the desktop’s original graphics settings to fix blank
