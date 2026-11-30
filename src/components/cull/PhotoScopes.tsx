@@ -2,17 +2,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
 import { isVideo } from "@/lib/media";
-import { measurePhotoScopes, SCOPE_WIDTH, VECTOR_RADIUS, VECTOR_SIZE, WAVEFORM_HEIGHT } from "@/lib/photo-scopes";
+import { measurePhotoScopes, SCOPE_WIDTH, VECTOR_BARS, VECTOR_RADIUS, VECTOR_SIZE, WAVEFORM_HEIGHT } from "@/lib/photo-scopes";
 import { useStore } from "@/lib/store";
 import type { Photo } from "@/lib/types";
 
 const NO_FACES = [] as const;
-const SAMPLE_EDGE = 256;
+const SAMPLE_EDGE = 768;
+const WAVEFORM_LEVELS = [100, 75, 50, 25, 0] as const;
 const RGB = { r: "#ff5269", g: "#64ed78", b: "#6199ff" } as const;
 const SCOPE_LABELS = {
-  waveform: { title: "RGB waveform", description: "Red, green and blue levels by horizontal image position" },
-  imageVector: { title: "Image vectorscope", description: "Preview chroma distribution across the visible image" },
-  faceVector: { title: "Face vectorscope", description: "Preview chroma distribution in detected face regions" },
+  waveform: { title: "RGB waveform", description: "Red, green and blue preview levels from 0 to 100 percent by horizontal image position" },
+  imageVector: { title: "Image vectorscope", description: "Image chroma with 75 percent colour targets and an approximate skin-tone guide" },
+  faceVector: { title: "Face vectorscope", description: "Detected face chroma with 75 percent colour targets and an approximate skin-tone guide" },
 } as const;
 type ScopeKind = keyof typeof SCOPE_LABELS;
 
@@ -43,6 +44,8 @@ export function PhotoScopes({ photo }: { photo: Photo }) {
         canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
         if (!ctx) throw new Error("No canvas context");
+        // Averaging pixels during downsampling can conceal short clipping peaks.
+        ctx.imageSmoothingEnabled = false;
         ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
         setSample({ display, version, image: ctx.getImageData(0, 0, canvas.width, canvas.height) });
       }).catch(() => { if (live) setSample({ display, version, image: null }); });
@@ -68,6 +71,60 @@ export function PhotoScopes({ photo }: { photo: Photo }) {
   );
 }
 
+function drawVectorGrid(ctx: CanvasRenderingContext2D) {
+  const centre = (VECTOR_SIZE - 1) / 2;
+  ctx.strokeStyle = "#536071";
+  ctx.beginPath();
+  for (const distance of [1 / 3, 2 / 3]) {
+    ctx.moveTo(centre + VECTOR_RADIUS * distance, centre);
+    ctx.arc(centre, centre, VECTOR_RADIUS * distance, 0, Math.PI * 2);
+  }
+  ctx.moveTo(centre - VECTOR_RADIUS, centre); ctx.lineTo(centre + VECTOR_RADIUS, centre);
+  ctx.moveTo(centre, centre - VECTOR_RADIUS); ctx.lineTo(centre, centre + VECTOR_RADIUS);
+  ctx.stroke();
+
+  const turn = 2 * Math.PI;
+  const hues = VECTOR_BARS.map(({ x, y, hue }) => ({
+    hue, angle: (Math.atan2(y - centre, x - centre) + turn) % turn,
+  })).sort((a, b) => a.angle - b.angle);
+  ctx.beginPath();
+  ctx.arc(centre, centre, VECTOR_RADIUS, 0, turn);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#8995a5";
+  if (typeof ctx.createConicGradient === "function") {
+    const rim = ctx.createConicGradient(hues[0].angle, centre, centre);
+    for (const { hue, angle } of hues) rim.addColorStop((angle - hues[0].angle) / turn, hue);
+    rim.addColorStop(1, hues[0].hue);
+    ctx.strokeStyle = rim;
+  }
+  ctx.stroke();
+  ctx.lineWidth = 1;
+
+  ctx.font = "600 13px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.strokeStyle = "#b7c4d6";
+  for (const { x, y, label } of VECTOR_BARS) {
+    const distance = Math.hypot(x - centre, y - centre);
+    ctx.strokeRect(x - 3.5, y - 3.5, 7, 7);
+    ctx.fillStyle = "#dde4f0";
+    ctx.fillText(label, x + (x - centre) * 13 / distance, y + (y - centre) * 13 / distance);
+  }
+
+  // The conventional +I direction is a visual guide, not a target for every face.
+  const skinAngle = 123 * Math.PI / 180;
+  const x = Math.cos(skinAngle), y = -Math.sin(skinAngle);
+  ctx.beginPath();
+  ctx.strokeStyle = "#efd0ad";
+  ctx.setLineDash([4, 3]);
+  ctx.moveTo(centre, centre);
+  ctx.lineTo(centre + x * VECTOR_RADIUS * 0.9, centre + y * VECTOR_RADIUS * 0.9);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#efd0ad";
+  ctx.fillText("I", centre + x * VECTOR_RADIUS * 1.06, centre + y * VECTOR_RADIUS * 1.06);
+}
+
 function Scope({ kind, data, status }: { kind: ScopeKind; data: ReturnType<typeof measurePhotoScopes> | null; status?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const vector = kind !== "waveform";
@@ -79,35 +136,34 @@ function Scope({ kind, data, status }: { kind: ScopeKind; data: ReturnType<typeo
     ctx.clearRect(0, 0, SCOPE_WIDTH, height);
     ctx.strokeStyle = "#4b5566";
     ctx.lineWidth = 1;
-    ctx.beginPath();
     if (vector) {
-      const x = VECTOR_SIZE / 2, y = VECTOR_SIZE / 2;
-      ctx.arc(x, y, VECTOR_RADIUS, 0, Math.PI * 2);
-      ctx.moveTo(x - VECTOR_RADIUS, y); ctx.lineTo(x + VECTOR_RADIUS, y);
-      ctx.moveTo(x, y - VECTOR_RADIUS); ctx.lineTo(x, y + VECTOR_RADIUS);
+      drawVectorGrid(ctx);
     } else {
-      for (const part of [0.125, 0.375, 0.625, 0.875]) {
-        const y = part * height + 0.5;
+      ctx.beginPath();
+      for (const level of WAVEFORM_LEVELS) {
+        const y = Math.round((1 - level / 100) * (height - 1)) + 0.5;
         ctx.moveTo(0, y); ctx.lineTo(SCOPE_WIDTH, y);
       }
+      ctx.stroke();
     }
-    ctx.stroke();
     if (!data || status) return;
-    const draw = (bins: Uint32Array, colour: string) => {
+    const binPeak = (bins: Uint32Array) => bins.reduce((max, value) => Math.max(max, value), 1);
+    const draw = (bins: Uint32Array, colour: string, peak: number) => {
       ctx.fillStyle = colour;
-      const peak = bins.reduce((max, value) => Math.max(max, value), 1);
+      const scale = Math.log1p(peak);
       bins.forEach((count, index) => {
         if (count === 0) return;
-        ctx.globalAlpha = 0.3 + 0.7 * Math.sqrt(count / peak);
+        ctx.globalAlpha = 0.12 + 0.88 * Math.log1p(count) / scale;
         ctx.fillRect(index % SCOPE_WIDTH, Math.floor(index / SCOPE_WIDTH), 1, 1);
       });
     };
     if (kind === "waveform") {
+      const peak = Math.max(binPeak(data.waveform.r), binPeak(data.waveform.g), binPeak(data.waveform.b));
       ctx.globalCompositeOperation = "lighter";
-      for (const channel of ["r", "g", "b"] as const) draw(data.waveform[channel], RGB[channel]);
+      for (const channel of ["r", "g", "b"] as const) draw(data.waveform[channel], RGB[channel], peak);
       ctx.globalCompositeOperation = "source-over";
     } else {
-      draw(data[kind], "#e5baff");
+      draw(data[kind], "#e5baff", binPeak(data[kind]));
     }
     ctx.globalAlpha = 1;
   }, [data, height, kind, status, vector]);
@@ -122,11 +178,19 @@ function Scope({ kind, data, status }: { kind: ScopeKind; data: ReturnType<typeo
           <span className="text-blue-700 dark:text-blue-300">B</span>
         </span>}
       </figcaption>
-      <div className="relative overflow-hidden rounded-md bg-[#14191f]">
-        <canvas ref={canvas} width={SCOPE_WIDTH} height={height} className="block h-auto w-full"
-          role={status ? undefined : "img"} aria-hidden={status ? true : undefined}
-          aria-label={status ? undefined : description} />
-        {status && <span className="absolute inset-0 grid place-items-center bg-[#14191f]/85 p-1 text-center text-[11px] text-[#dde4f0]">{status}</span>}
+      <div className="flex overflow-hidden rounded-md bg-[#14191f]">
+        {!vector && <div aria-hidden="true" className="flex w-7 shrink-0 flex-col justify-between py-0.5 pr-1 text-right text-[9px] leading-none tabular-nums text-[#c1ccdb]">
+          {WAVEFORM_LEVELS.map((level) => <span key={level}>{level}</span>)}
+        </div>}
+        <div className="relative min-w-0 flex-1">
+          <canvas ref={canvas} width={SCOPE_WIDTH} height={height}
+            className={vector ? "block h-auto w-full" : "block aspect-[16/7] h-auto w-full"}
+            role={status ? undefined : "img"} aria-hidden={status ? true : undefined}
+            aria-label={status ? undefined : description} />
+          {status && <span className={vector
+            ? "absolute inset-x-0 bottom-0 bg-[#14191f]/90 p-1 text-center text-[10px] text-[#dde4f0]"
+            : "absolute inset-0 grid place-items-center bg-[#14191f]/85 p-1 text-center text-[11px] text-[#dde4f0]"}>{status}</span>}
+        </div>
       </div>
     </figure>
   );

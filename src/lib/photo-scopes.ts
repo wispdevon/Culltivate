@@ -3,9 +3,38 @@ import { uprightToShown } from "./framing";
 import type { Photo } from "./types";
 
 export const SCOPE_WIDTH = 192;
-export const WAVEFORM_HEIGHT = 84;
+export const WAVEFORM_HEIGHT = 128;
 export const VECTOR_SIZE = SCOPE_WIDTH;
 export const VECTOR_RADIUS = 86;
+const VECTOR_CENTRE = (VECTOR_SIZE - 1) / 2;
+// The ring encloses the full preview gamut, including maximally saturated
+// magenta and green, whose combined chroma is greater than 0.5.
+const CHROMA_RADIUS = 0.65;
+
+export function vectorPosition(r: number, g: number, b: number) {
+  const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const cb = (b - luma) / 1.8556;
+  const cr = (r - luma) / 1.5748;
+  return {
+    x: VECTOR_CENTRE + cb * VECTOR_RADIUS / CHROMA_RADIUS,
+    y: VECTOR_CENTRE - cr * VECTOR_RADIUS / CHROMA_RADIUS,
+  };
+}
+
+const VECTOR_TARGETS = [
+  { label: "R", rgb: [1, 0, 0], hue: "#ff414a" },
+  { label: "MG", rgb: [1, 0, 1], hue: "#ed43ff" },
+  { label: "B", rgb: [0, 0, 1], hue: "#637dff" },
+  { label: "CY", rgb: [0, 1, 1], hue: "#41dfff" },
+  { label: "G", rgb: [0, 1, 0], hue: "#5ae87c" },
+  { label: "YL", rgb: [1, 1, 0], hue: "#ffdc54" },
+] as const;
+
+const BAR_LEVEL = 191 / 255;
+export const VECTOR_BARS = VECTOR_TARGETS.map((target) => ({
+  ...target,
+  ...vectorPosition(target.rgb[0] * BAR_LEVEL, target.rgb[1] * BAR_LEVEL, target.rgb[2] * BAR_LEVEL),
+}));
 
 type FramedPhoto = Pick<Photo, "fullWidth" | "fullHeight" | "framing">;
 
@@ -49,17 +78,13 @@ export function measurePhotoScopes(pixels: Uint8ClampedArray, width: number, hei
       const index = row * width + col;
       const at = index * 4;
       if (pixels[at + 3] === 0) continue;
-      const [r, g, b] = [pixels[at] / 255, pixels[at + 1] / 255, pixels[at + 2] / 255];
+      const r = pixels[at] / 255, g = pixels[at + 1] / 255, b = pixels[at + 2] / 255;
       const column = Math.round(shownX * (SCOPE_WIDTH - 1));
       waveform.r[Math.round((1 - r) * (WAVEFORM_HEIGHT - 1)) * SCOPE_WIDTH + column]++;
       waveform.g[Math.round((1 - g) * (WAVEFORM_HEIGHT - 1)) * SCOPE_WIDTH + column]++;
       waveform.b[Math.round((1 - b) * (WAVEFORM_HEIGHT - 1)) * SCOPE_WIDTH + column]++;
-      const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      const cb = (b - luma) / 1.8556;
-      const cr = (r - luma) / 1.5748;
-      const vx = Math.round((VECTOR_SIZE - 1) / 2 + cb * 2 * VECTOR_RADIUS);
-      const vy = Math.round((VECTOR_SIZE - 1) / 2 - cr * 2 * VECTOR_RADIUS);
-      const bin = vy * VECTOR_SIZE + vx;
+      const chroma = vectorPosition(r, g, b);
+      const bin = Math.round(chroma.y) * VECTOR_SIZE + Math.round(chroma.x);
       imageVector[bin]++;
       if (mask[index]) {
         faceVector[bin]++;

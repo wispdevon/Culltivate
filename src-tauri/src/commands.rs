@@ -1544,12 +1544,12 @@ pub struct HistogramView {
     full_height: u32,
 }
 
-/// The same small local thumbnail used by the histogram, for WebView pixel sampling.
+/// Use an upright viewing preview so the scopes retain the photo's detail.
 #[tauri::command]
 pub async fn scope_preview(app: AppState<'_>, path: String, version: String) -> Result<tauri::ipc::Response, String> {
     let previews = app.previews.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let wanted = Wanted { path: PathBuf::from(path), version, tier: Tier::Thumb(320) };
+        let wanted = Wanted { path: PathBuf::from(path), version, tier: Tier::Fit(crate::serve::FIT_SIZES[0]) };
         let served = previews.get_blocking(wanted, Priority::Now)?;
         Ok(tauri::ipc::Response::new(served.bytes.clone()))
     })

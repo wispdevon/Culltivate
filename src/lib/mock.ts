@@ -262,7 +262,7 @@ export const mock: Backend = {
     return later({ r: bell(90 + (seed % 60)), g: bell(110 + (seed % 40)), b: bell(140 - (seed % 50)), luma: bell(112) });
   },
   scopePreview: async (photo) => {
-    const response = await fetch(mock.url("thumb", photo, 320));
+    const response = await fetch(mock.url("fit", photo, 1600));
     return response.blob();
   },
   folderCover: () => later(images.slice(0, 4)),
