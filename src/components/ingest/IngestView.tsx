@@ -91,7 +91,7 @@ function timeLeftText(seconds: number): string {
 const RATE_MEMORY = 3;
 const RATE_SAMPLE = 0.4;
 
-const SELECTED_ROW = "bg-[#4073f2]/45";
+const SELECTED_ROW = "bg-[var(--ingest-selection,#4073f2)]/45";
 
 export function IngestView() {
   const ignoreVideos = useStore((s) => s.ignoreVideos);
@@ -443,8 +443,8 @@ export function IngestView() {
   const current = levels[levels.length - 1];
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-[#17171c] text-white">
-      <header data-tauri-drag-region className={cn("flex h-[52px] shrink-0 items-center bg-[#14141a] px-5", platform === "macos" && "pl-[84px]")}>
+    <div className="fixed inset-0 z-40 flex flex-col bg-[var(--ingest-background,#17171c)] text-white">
+      <header data-tauri-drag-region className={cn("flex h-[52px] shrink-0 items-center bg-[var(--ingest-header,#14141a)] px-5", platform === "macos" && "pl-[84px]")}>
         <span data-tauri-drag-region className="flex-1 text-[15px] font-semibold">
           Ingest from Card{chosenPhotos.length > 0 && ` · ${chosenPhotos.length.toLocaleString()} photo${chosenPhotos.length === 1 ? "" : "s"} chosen`}
         </span>
@@ -463,7 +463,7 @@ export function IngestView() {
 
       <div className="flex min-h-0 flex-1">
         {/* Each selected source contributes to the same session. */}
-        <aside className="flex w-[260px] shrink-0 flex-col bg-[#131318]">
+        <aside className="flex w-[260px] shrink-0 flex-col bg-[var(--ingest-sidebar,#131318)]">
           <div className="flex shrink-0 flex-col gap-1 border-b border-border p-3 text-xs">
             <p className="text-muted-foreground">{shoot.length === 0 ? "Select photos, then Add to shoot to combine cards or folders." : "In this shoot:"}</p>
             {shoot.map((g) => (
@@ -535,7 +535,7 @@ export function IngestView() {
               disabled={pending.length === 0 || busy}
               onClick={addToShoot}
               title="Add the selected photos to this shoot, to combine cards or folders"
-              className={cn("rounded-md px-2.5 py-1 text-[11px] font-bold tracking-wide", pending.length === 0 || busy ? "bg-white/[0.07] text-[#737373]" : "bg-[#408cf2] text-white hover:brightness-110")}
+              className={cn("rounded-md px-2.5 py-1 text-[11px] font-bold tracking-wide", pending.length === 0 || busy ? "bg-white/[0.07] text-[#737373]" : "bg-[var(--ingest-action,#408cf2)] text-[var(--ingest-action-foreground,white)] hover:brightness-110")}
             >
               Add to shoot
             </button>
@@ -586,7 +586,7 @@ export function IngestView() {
           {copying && progress && (
             <div className="shrink-0 space-y-1.5 border-t border-white/[0.09] px-4 py-3 text-center">
               <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
-                <div className="h-full rounded-full bg-[#408cf2] transition-[width] duration-100 ease-linear" style={{ width: `${fraction * 100}%` }} />
+                <div className="h-full rounded-full bg-[var(--ingest-action,#408cf2)] transition-[width] duration-100 ease-linear" style={{ width: `${fraction * 100}%` }} />
               </div>
               <div className="text-xs tabular-nums text-[#bfbfbf]">{status}</div>
               <button type="button" onClick={cancelCopy} className="text-[11px] font-medium text-[#f28080] hover:underline">
@@ -598,7 +598,7 @@ export function IngestView() {
         <span className="w-px bg-white/[0.09]" />
 
         {/* Where to. */}
-        <aside className="flex w-[280px] shrink-0 flex-col gap-4 bg-[#131318] p-4">
+        <aside className="flex w-[280px] shrink-0 flex-col gap-4 bg-[var(--ingest-sidebar,#131318)] p-4">
           <label className="flex items-center justify-between gap-2 text-xs">Ignore videos<Switch aria-label="Ignore videos on card" disabled={busy} checked={ignoreVideos} onCheckedChange={(on) => useStore.getState().set("ignoreVideos", on)} /></label>
           <Label>Then</Label>
           <div className="space-y-1.5">
@@ -607,8 +607,8 @@ export function IngestView() {
               ["copy", "Copy first", "Copy these photos to a drive, then cull from the copies. The card is not written to."],
             ] as [Mode, string, string][]).map(([value, title, note]) => (
               <button key={value} type="button" disabled={busy} onClick={() => setMode(value)}
-                className={cn("flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left", mode === value ? "bg-[#59a6ff]/15" : "bg-white/[0.04] hover:bg-white/[0.07]")}>
-                <span className={cn("mt-0.5 size-3.5 shrink-0 rounded-full border-[1.5px]", mode === value ? "border-[#59a6ff] bg-[#59a6ff] shadow-[inset_0_0_0_2.5px_#131318]" : "border-[#595959]")} />
+                className={cn("flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left", mode === value ? "bg-[var(--ingest-accent,#59a6ff)]/15" : "bg-white/[0.04] hover:bg-white/[0.07]")}>
+                <span className={cn("mt-0.5 size-3.5 shrink-0 rounded-full border-[1.5px]", mode === value ? "border-[var(--ingest-accent,#59a6ff)] bg-[var(--ingest-accent,#59a6ff)] shadow-[inset_0_0_0_2.5px_var(--ingest-sidebar,#131318)]" : "border-[#595959]")} />
                 <span className="min-w-0">
                   <span className={cn("block text-[13px] font-medium", mode === value ? "text-white" : "text-[#b3b3b3]")}>{title}</span>
                   <span className="mt-0.5 block text-[11px] leading-snug text-[#8c8c8c]">{note}</span>
@@ -635,7 +635,7 @@ export function IngestView() {
             type="button"
             disabled={!canIngest}
             onClick={() => void requestIngest()}
-            className={cn("rounded-lg py-3 text-[13px] font-bold tracking-wide", canIngest ? "bg-[#408cf2] text-white hover:brightness-110" : "bg-[#404040] text-[#8c8c8c]")}
+            className={cn("rounded-lg py-3 text-[13px] font-bold tracking-wide", canIngest ? "bg-[var(--ingest-action,#408cf2)] text-[var(--ingest-action-foreground,white)] hover:brightness-110" : "bg-[#404040] text-[#8c8c8c]")}
           >
             {mode === "review" ? "START CULLING" : copying ? "COPYING…" : "COPY, THEN CULL"}
           </button>

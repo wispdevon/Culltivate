@@ -1,5 +1,6 @@
 import { useStore } from "@/lib/store";
 import "@/wisp-theme.css";
+import "@/rapidraw-theme.css";
 import { useEffect } from "react";
 import { create } from "zustand";
 import { load, save } from "@/lib/prefs";
@@ -24,7 +25,11 @@ export function ThemeSettings() {
     <div className="flex flex-col gap-5">
       <label className="flex items-center justify-between gap-3">Theme
         <select aria-label="Theme" value={theme} onChange={e => set(e.target.value as Theme)} className="rounded border border-input bg-background px-3 py-2 text-foreground">
-          <option value="dark">Dark</option><option value="light">Light</option><option value="grey">18% grey</option><option value="wisp">Wisp</option>
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+          <option value="grey">18% grey</option>
+          <option value="wisp">Wisp</option>
+          <option value="rapidraw">RapidRAW-inspired</option>
         </select>
       </label>
       <fieldset className="space-y-2">
@@ -41,6 +46,6 @@ export function ThemeSettings() {
         <p id="ranking-colours-help" className="text-sm text-muted-foreground">Best to lowest rank, left to right.</p>
       </fieldset>
     </div>
-    <p className="mt-3 text-sm text-muted-foreground">18% grey and Wisp use a neutral photographic surround. Wisp adds contrasting panels and violet controls.</p>
+    <p className="mt-3 text-sm text-muted-foreground">18% grey and Wisp use a neutral photographic surround. RapidRAW-inspired frames the photo and filmstrips between the side panels when the window has room.</p>
   </fieldset>;
 }

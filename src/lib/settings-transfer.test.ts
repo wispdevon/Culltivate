@@ -3,6 +3,10 @@ import { exportSettings, parseSettingsImport } from "./settings-transfer";
 import wisp from "./presets/wisp.json";
 const document = (values: unknown, version = 1) => JSON.stringify({ format: "opencull-settings", version, values });
 describe("portable settings", () => {
+  it("round-trips the RapidRAW-inspired theme with the saved workspace sizes", () => {
+    const values = { theme: "rapidraw", filmstripHeight: 286, sceneStripHeight: 245, showExif: true };
+    expect(parseSettingsImport(exportSettings(values))).toEqual(values);
+  });
   it("keeps diagnostic endpoints, encoded credentials and installation identity out of backups", () => {
     const values = { theme: "dark", performanceWebhookEncoded: "encoded-credential", performanceWebhookUrl: "https://example.com/hook",
       performanceNtfyUrl: "https://ntfy.sh/private-perf", performanceLogsNtfyUrl: "https://ntfy.sh/private-logs", performanceSystemId: "calm-otter-123456" };

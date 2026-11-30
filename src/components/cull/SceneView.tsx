@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import { filmstripVisible, groupOf, useStore } from "@/lib/store";
 import { sceneFrames } from "@/lib/scene-frames";
 import { cn } from "@/lib/utils";
-import { Filmstrip, FilmstripResizeHandle } from "./Filmstrip";
+import { Filmstrip, FilmstripResizeHandle, MAX_STRIP_HEIGHT } from "./Filmstrip";
 import { Loupe } from "./Loupe";
 import { useStrip } from "./strip";
 import { FlagBadge, FramedThumb, ReviewedBadge } from "./Thumb";
@@ -27,11 +27,10 @@ interface Scene {
  * working through the shoot one moment at a time, with the middle row for
  * choosing within each.
  */
-export function SceneView() {
+export function SceneView({ maxStripHeight }: { maxStripHeight?: number }) {
   const view = useStore((s) => s.view);
   const photos = useStore((s) => s.photos);
   const current = useStore((s) => s.current);
-  const height = useStore((s) => s.filmstripHeight);
   const showFilmstrip = useStore(filmstripVisible);
   const poses = useStore((s) => s.poses);
 
@@ -39,19 +38,19 @@ export function SceneView() {
     [view, current, photos, poses]);
 
   return (
-    <div className="flex size-full flex-col">
-      <div className="min-h-0 flex-1">
+    <div className="workspace-scene flex size-full flex-col">
+      <div className="workspace-photo min-h-0 flex-1">
         <Loupe />
       </div>
-      <MotionRegion open={showFilmstrip}><div className="border-t border-[var(--ui-line-333333)]">
-        <Filmstrip only={frames} height={height} resizable={true} />
+      <MotionRegion open={showFilmstrip} className="workspace-filmstrip"><div className="border-t border-[var(--ui-line-333333)]">
+        <Filmstrip only={frames} maxHeight={maxStripHeight} />
       </div></MotionRegion>
     </div>
   );
 }
 
-/** Group navigation across the full-width bottom row of the workspace. */
-export function SceneOverview() {
+/** Group navigation across the bottom row of the workspace. */
+export function SceneOverview({ maxHeight = MAX_STRIP_HEIGHT }: { maxHeight?: number }) {
   const view = useStore((s) => s.view);
   const photos = useStore((s) => s.photos);
   const current = useStore((s) => s.current);
@@ -70,7 +69,7 @@ export function SceneOverview() {
 
   const active = useMemo(() => scenes.find((s) => s.frames.includes(current)), [scenes, current]);
 
-  return <SceneStrip scenes={scenes} active={active} />;
+  return <SceneStrip scenes={scenes} active={active} maxHeight={Math.min(MAX_STRIP_HEIGHT, maxHeight)} />;
 }
 
 const CARD_GAP = 8;
@@ -82,8 +81,8 @@ const CARD_GAP = 8;
  * card each would be thousands of thumbnails asked for the moment this view
  * opened — almost none of them for anything on screen.
  */
-function SceneStrip({ scenes, active }: { scenes: Scene[]; active: Scene | undefined }) {
-  const height = useStore((s) => s.sceneStripHeight);
+function SceneStrip({ scenes, active, maxHeight }: { scenes: Scene[]; active: Scene | undefined; maxHeight: number }) {
+  const height = Math.min(useStore((s) => s.sceneStripHeight), maxHeight);
   const cardHeight = Math.max(24, height - 24);
   const photos = useStore((s) => s.photos);
   const native = useStore((s) => s.experimentalNativeFilmstrip);
@@ -100,7 +99,7 @@ function SceneStrip({ scenes, active }: { scenes: Scene[]; active: Scene | undef
 
   return (
     <div className="scene-overview flex shrink-0 flex-col bg-strip" style={{ height }}>
-      <FilmstripResizeHandle setting="sceneStripHeight" label="Resize stack overview" />
+      <FilmstripResizeHandle setting="sceneStripHeight" label="Resize stack overview" height={height} maxHeight={maxHeight} />
     <div ref={scroller} className="relative isolate min-h-0 flex-1 overflow-hidden border-t border-[var(--ui-line-333333)] bg-strip">
       <div ref={plane} className="absolute inset-y-0 left-0">
         {scenes.slice(from, to).map((scene, i) => (

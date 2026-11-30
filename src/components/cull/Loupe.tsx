@@ -853,7 +853,7 @@ function RatingBar({ photo, compact }: { photo: Photo; compact: boolean }) {
   return (
     <div
       onPointerDown={(e) => e.stopPropagation()}
-      className={cn("absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center rounded-xl border border-white/10 bg-[var(--ui-surface-2a2a30)]/80 py-2.5 shadow-[0_4px_12px_rgba(0,0,0,.4)] backdrop-blur-md",
+      className={cn("loupe-rating-bar absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center rounded-xl border border-white/10 bg-[var(--ui-surface-2a2a30)]/80 py-2.5 shadow-[0_4px_12px_rgba(0,0,0,.4)] backdrop-blur-md",
         compact ? "w-max max-w-[calc(100%-1rem)] flex-wrap justify-center gap-2 px-2" : "gap-3.5 px-4.5")}
     >
       <span className="flex items-center gap-2">

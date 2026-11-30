@@ -1,0 +1,168 @@
+:root[data-theme="rapidraw"] {
+  --background: #191a1b;
+  --foreground: #f2f2f0;
+  --card: #232526;
+  --card-foreground: var(--foreground);
+  --popover: #262829;
+  --popover-foreground: var(--foreground);
+  --primary: #d6dce8;
+  --primary-foreground: #202228;
+  --secondary: #303234;
+  --secondary-foreground: var(--foreground);
+  --muted: #2c2e30;
+  --muted-foreground: #b9bbc0;
+  --accent: #3b414b;
+  --accent-foreground: var(--foreground);
+  --border: #7d818a;
+  --input: #82868f;
+  --ring: #b8c6ff;
+  --destructive: #ffafb6;
+  --rapidraw-divider: #3b3d40;
+  --home-from: var(--background);
+  --home-to: #222426;
+
+  --opencull-canvas: #151515;
+  --opencull-toolbar: #222426;
+  --opencull-panel: var(--card);
+  --opencull-strip: #202223;
+  --opencull-cell: var(--muted);
+  --opencull-accent: var(--primary);
+  --opencull-select: var(--ring);
+
+  --ingest-background: var(--background);
+  --ingest-header: var(--opencull-toolbar);
+  --ingest-sidebar: var(--opencull-panel);
+  --ingest-action: var(--primary);
+  --ingest-action-foreground: var(--primary-foreground);
+  --ingest-accent: var(--ring);
+  --ingest-selection: #5f7191;
+  --transfer-dialog-bg: var(--popover);
+
+  --ui-line-2e2e2e: var(--rapidraw-divider);
+  --ui-line-333333: var(--rapidraw-divider);
+  --ui-line-383838: var(--rapidraw-divider);
+  --ui-line-3a3a44: var(--rapidraw-divider);
+  --ui-line-595959: var(--border);
+  --ui-line-8c8c8c: var(--input);
+  --ui-surface-101014: var(--opencull-canvas);
+  --ui-surface-131318: var(--background);
+  --ui-surface-141414: var(--background);
+  --ui-surface-14141a: var(--background);
+  --ui-surface-17171c: var(--opencull-toolbar);
+  --ui-surface-1a1a21: var(--opencull-toolbar);
+  --ui-surface-1f1f1f: var(--card);
+  --ui-surface-262626: var(--muted);
+  --ui-surface-28282e: var(--muted);
+  --ui-surface-292929: var(--muted);
+  --ui-surface-2a2a30: var(--secondary);
+  --ui-surface-2e2e2e: var(--secondary);
+  --ui-surface-333333: var(--rapidraw-divider);
+  --ui-surface-383838: #383a3d;
+  --ui-surface-404040: #404246;
+  --ui-surface-4d4d4d: #4d5055;
+  --ui-surface-595959: #595d64;
+  --ui-surface-666666: #656971;
+  --ui-text-4d4d4d: var(--muted-foreground);
+  --ui-text-666666: var(--muted-foreground);
+  --ui-text-737373: var(--muted-foreground);
+  --ui-text-808080: var(--muted-foreground);
+  --ui-text-8c8c8c: var(--muted-foreground);
+  --ui-text-999999: var(--muted-foreground);
+  --ui-text-a6a6a6: #c9cbd0;
+  --ui-text-b3b3b3: #d6d7db;
+  --ui-text-bdbdbd: #d6d7db;
+  --ui-text-bfbfbf: #d6d7db;
+  --ui-text-cccccc: #e4e5e8;
+  --ui-text-d9d9d9: var(--foreground);
+  --ui-text-e6e6e6: var(--foreground);
+}
+
+:root[data-theme="rapidraw"] :is(.home-open, .accent-action, .crop-done) {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+:root[data-theme="rapidraw"] .crop-done:hover { filter: brightness(1.1); }
+
+:root[data-theme="rapidraw"] :is(select, [role="switch"]) {
+  border-color: var(--input);
+}
+
+:root[data-theme="rapidraw"] :is(button, input, select, textarea, a, [role="separator"]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+:root[data-theme="rapidraw"] .workspace-body {
+  padding: 8px 10px 10px;
+  background: var(--background);
+}
+
+:root[data-theme="rapidraw"] :is(.workspace-stage, .workspace-side, .workspace-filmstrip, .workspace-photo) {
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--rapidraw-divider);
+}
+
+:root[data-theme="rapidraw"] :is(.workspace-stage, .workspace-photo) {
+  background: var(--opencull-canvas);
+  overflow: hidden;
+}
+
+/* Scene has a photo and two independently sized rows. Give each its own edge. */
+:root[data-theme="rapidraw"] .workspace-stage:has(.workspace-scene) {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+:root[data-theme="rapidraw"] .workspace-filmstrip {
+  margin-block-start: 8px;
+}
+
+:root[data-theme="rapidraw"] :is([data-crop-controls], .loupe-rating-bar) {
+  inline-size: max-content;
+  max-inline-size: calc(100% - 1rem);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+:root[data-theme="rapidraw"] .workspace-panel-handle {
+  inline-size: 10px;
+  background: transparent;
+}
+
+:root[data-theme="rapidraw"] .workspace-panel-handle > span {
+  inset-inline: 3px;
+  inline-size: auto;
+  border-radius: 4px;
+}
+
+:root[data-theme="rapidraw"] :is(.workspace-panel-handle, .workspace-filmstrip [role="separator"]):is(:hover, :active) > span {
+  background: var(--ring);
+}
+
+:root[data-theme="rapidraw"] .metadata-section {
+  padding: 0.75rem;
+  border-radius: 8px;
+  background: var(--background);
+}
+
+:root[data-theme="rapidraw"] .metadata-rule { background: var(--rapidraw-divider); }
+
+:root[data-theme="rapidraw"] .metadata-heading {
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-transform: none;
+}
+
+:root[data-theme="rapidraw"] .metadata-label {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  text-transform: none;
+}
+
+:root[data-theme="rapidraw"] .metadata-badge {
+  min-inline-size: 0;
+  background: var(--secondary);
+}

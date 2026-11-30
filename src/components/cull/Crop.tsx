@@ -486,7 +486,7 @@ function CropBar() {
       <button type="button" title="Leave the photo as it was (Esc)" onClick={() => s.closeCrop(false)} className="h-7 shrink-0 rounded-md px-2 text-[var(--ui-text-bdbdbd)] hover:bg-white/10 hover:text-white">
         Cancel
       </button>
-      <button type="button" title="Keep this crop (Enter)" onClick={() => s.closeCrop(true)} className="h-7 shrink-0 rounded-md bg-brand px-3 font-medium text-white hover:bg-brand/85">
+      <button type="button" title="Keep this crop (Enter)" onClick={() => s.closeCrop(true)} className="crop-done h-7 shrink-0 rounded-md bg-brand px-3 font-medium text-white hover:bg-brand/85">
         Done
       </button>
     </div>

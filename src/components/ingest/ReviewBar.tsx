@@ -48,7 +48,7 @@ export function ReviewDialog() {
   const busy = useStore((s) => s.reviewCopying);
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && useStore.setState({ reviewFinishOpen: o })}>
-      <DialogContent showCloseButton={false} className="h-[520px] gap-0 overflow-hidden border-0 bg-[#1a1a21] p-0 sm:max-w-[840px]" onOpenAutoFocus={(e) => e.preventDefault()} onEscapeKeyDown={(e) => busy && e.preventDefault()}>
+      <DialogContent showCloseButton={false} className="h-[520px] gap-0 overflow-hidden border-0 bg-[var(--transfer-dialog-bg,#1a1a21)] p-0 sm:max-w-[840px]" onOpenAutoFocus={(e) => e.preventDefault()} onEscapeKeyDown={(e) => busy && e.preventDefault()}>
         <Finish />
       </DialogContent>
     </Dialog>

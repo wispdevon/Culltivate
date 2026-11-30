@@ -1,5 +1,5 @@
 import { previewAspect, usePreviewAspectRevision } from "@/lib/preview-aspect";
-import { memo, useMemo, useRef } from "react";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
 
 import { bucket, THUMB_SIZES } from "@/lib/api";
 import { groupOf, hasActiveFilter, useStore } from "@/lib/store";
@@ -13,8 +13,8 @@ import { FlagBadge, FramedThumb, RankBar, Rings, StarRow, useHasRankBar } from "
 
 const HANDLE = 4;
 const PAD = 10;
-const MIN_HEIGHT = 72;
-const MAX_HEIGHT = 300;
+export const MIN_STRIP_HEIGHT = 72;
+export const MAX_STRIP_HEIGHT = 300;
 /** The space before the flag tile after the last photo. */
 const FINISH_GAP = 12;
 
@@ -64,14 +64,15 @@ interface Row {
  * scroll and slower to start, so cells are made as they come into view and
  * dropped as they leave it.
  */
-export function Filmstrip({ only, height: fixedHeight, resizable = true }: { only?: number[]; height?: number; resizable?: boolean }) {
+export function Filmstrip({ only, maxHeight = MAX_STRIP_HEIGHT }: { only?: number[]; maxHeight?: number }) {
   const allView = useStore((s) => s.view);
   const view = only ?? allView;
   const photos = useStore((s) => s.photos);
   const poses = useStore((s) => s.poses);
   const current = useStore((s) => s.current);
   const storedHeight = useStore((s) => s.filmstripHeight);
-  const height = fixedHeight ?? storedHeight;
+  const limit = Math.min(MAX_STRIP_HEIGHT, maxHeight);
+  const height = Math.min(storedHeight, limit);
   const thumbH = stripThumbHeight(height);
   const nativeAspect = useStore((s) => s.experimentalNativeFilmstrip);
   const aspectRevision = usePreviewAspectRevision(nativeAspect);
@@ -114,7 +115,7 @@ export function Filmstrip({ only, height: fixedHeight, resizable = true }: { onl
 
   return (
     <div className="relative flex shrink-0 flex-col bg-strip" style={{ height }}>
-      {resizable ? <FilmstripResizeHandle /> : <div style={{ height: HANDLE }} className="shrink-0 bg-[var(--ui-surface-262626)]" />}
+      <FilmstripResizeHandle height={height} maxHeight={limit} />
       <div ref={scroller} className="relative isolate min-h-0 flex-1 overflow-hidden">
         <div ref={plane} className="absolute inset-y-0 left-0">
           {rows.slice(from, to).map((row, i) => {
@@ -207,16 +208,27 @@ function Counter() {
 }
 
 /** The top edge of the strip, which drags to make it taller or shorter. */
-export function FilmstripResizeHandle({ setting = "filmstripHeight", label = "Resize filmstrip" }: { setting?: "filmstripHeight" | "sceneStripHeight"; label?: string }) {
-  const height = useStore((s) => s[setting]);
+export function FilmstripResizeHandle({ height, maxHeight, setting = "filmstripHeight", label = "Resize filmstrip" }: {
+  height: number;
+  maxHeight: number;
+  setting?: "filmstripHeight" | "sceneStripHeight";
+  label?: string;
+}) {
+  const cancelResize = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => () => cancelResize.current?.(), []);
+
+  const clampHeight = (value: number) => Math.max(MIN_STRIP_HEIGHT, Math.min(maxHeight, Math.round(value)));
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const next = e.key === "ArrowUp" ? height + 12 : e.key === "ArrowDown" ? height - 12 : e.key === "Home" ? MIN_HEIGHT : e.key === "End" ? MAX_HEIGHT : null;
+    const next = e.key === "ArrowUp" ? height + 12 : e.key === "ArrowDown" ? height - 12 : e.key === "Home" ? MIN_STRIP_HEIGHT : e.key === "End" ? maxHeight : null;
     if (next === null) return;
-    e.preventDefault(); e.stopPropagation(); useStore.getState().set(setting, Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, next)));
+    e.preventDefault();
+    e.stopPropagation();
+    const wanted = clampHeight(next);
+    if (wanted !== height) useStore.getState().set(setting, wanted);
   };
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
     const startY = e.clientY;
-    const startHeight = useStore.getState()[setting];
     const target = e.currentTarget;
     target.setPointerCapture(e.pointerId);
 
@@ -225,33 +237,43 @@ export function FilmstripResizeHandle({ setting = "filmstripHeight", label = "Re
     // A mouse reports several times a frame. The strip and the photo above
     // it are both laid out again for each height, so only the latest height
     // of each frame is acted on.
-    let wanted = startHeight;
+    let wanted = height;
+    let applied = height;
     let frame = 0;
     const apply = () => {
       frame = 0;
-      if (wanted !== useStore.getState()[setting]) useStore.getState().set(setting, wanted);
+      if (wanted === applied) return;
+      useStore.getState().set(setting, wanted);
+      applied = wanted;
     };
     const onMove = (ev: PointerEvent) => {
-      wanted = Math.round(Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, startHeight + (startY - ev.clientY))));
+      wanted = clampHeight(height + startY - ev.clientY);
       if (!frame) frame = requestAnimationFrame(apply);
     };
-    const onUp = () => {
+    const stop = () => {
       target.removeEventListener("pointermove", onMove);
       target.removeEventListener("pointerup", onUp);
       target.removeEventListener("pointercancel", onUp);
+      target.removeEventListener("lostpointercapture", onUp);
       cancelAnimationFrame(frame);
-      apply();
+      cancelResize.current = null;
       useStore.getState().set("stripResizing", false);
     };
+    const onUp = () => {
+      apply();
+      stop();
+    };
+    cancelResize.current = stop;
     target.addEventListener("pointermove", onMove);
     target.addEventListener("pointerup", onUp);
     target.addEventListener("pointercancel", onUp);
+    target.addEventListener("lostpointercapture", onUp);
   };
 
   return (
     // Lit along its whole length while the pointer is on it, as the edges of
     // the side panels are: the line above it and the bar itself, five pixels.
-    <div role="separator" tabIndex={0} aria-label={label} aria-orientation="horizontal" aria-valuenow={height} aria-valuemin={MIN_HEIGHT} aria-valuemax={MAX_HEIGHT} onKeyDown={onKeyDown} onPointerDown={onPointerDown} className="group relative z-10 shrink-0 cursor-row-resize bg-[var(--ui-surface-262626)]" style={{ height: HANDLE }}>
+    <div role="separator" tabIndex={0} aria-label={label} aria-orientation="horizontal" aria-valuenow={height} aria-valuemin={MIN_STRIP_HEIGHT} aria-valuemax={maxHeight} onKeyDown={onKeyDown} onPointerDown={onPointerDown} className="group relative z-10 shrink-0 cursor-row-resize bg-[var(--ui-surface-262626)]" style={{ height: HANDLE }}>
       <span className="absolute inset-x-0 -top-px bottom-0 group-hover:bg-[#4d8cff]/60 group-active:bg-[#4d8cff]/60" />
     </div>
   );

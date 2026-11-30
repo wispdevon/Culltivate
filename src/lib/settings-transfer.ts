@@ -1,6 +1,7 @@
 import { migrateAppearance } from "./appearance-migration";
 import { DEFAULTS } from "./shortcuts";
 import { INTERFACE_SCALES } from "./interface-scale";
+import { THEMES } from "./theme";
 export const SETTINGS_FILE_LIMIT = 1024 * 1024;
 const booleanKeys = new Set([
   // These optional keys may be provided by the separate AI contribution.
@@ -17,7 +18,7 @@ const enums: Record<string, readonly string[]> = {
   experimentalAiFinder: ["mode", "yunet", "yolo"],
   mobileClipGrouping: ["loose", "normal", "tight"],
   rankingPalette: ["classic", "red-green"],
-  theme: ["dark", "light", "grey", "wisp"], visualTheme: ["default", "rapidraw", "wisp"], homeLayout: ["spacious", "classic"],
+  theme: THEMES, visualTheme: ["default", "rapidraw", "wisp"], homeLayout: ["spacious", "classic"],
   viewMode: ["loupe", "scene", "grid"], defaultViewMode: ["loupe", "scene", "grid"], sort: ["captureTime", "filename", "rating"], ingestSort: ["captureTime", "filename", "rating"], fileKinds: ["both", "raw", "jpeg"],
 };
 const ranges: Record<string, readonly [number, number]> = { gridColumns: [1, 100], exifPanelWidth: [40, 10000], facePanelWidth: [40, 10000], filmstripHeight: [72, 300], sceneStripHeight: [72, 300], cacheLimitGb: [1, 200] };

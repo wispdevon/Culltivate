@@ -121,7 +121,7 @@ export function ShipDialog() {
   const open = useStore((s) => s.shipOpen);
   return (
     <Dialog open={open} onOpenChange={(o) => useStore.getState().set("shipOpen", o)}>
-      <DialogContent showCloseButton={false} className="h-[520px] gap-0 overflow-hidden border-0 bg-[#1a1a21] p-0 sm:max-w-[840px]" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <DialogContent showCloseButton={false} className="h-[520px] gap-0 overflow-hidden border-0 bg-[var(--transfer-dialog-bg,#1a1a21)] p-0 sm:max-w-[840px]" onOpenAutoFocus={(e) => e.preventDefault()}>
         {/* Only exists while Ship is open, so it reads the folder's ratings
             when asked to and not on every change while culling. */}
         <Ship />

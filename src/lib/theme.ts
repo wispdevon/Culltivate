@@ -1,5 +1,6 @@
-export type Theme = "dark" | "light" | "grey" | "wisp";
+export const THEMES = ["dark", "light", "grey", "wisp", "rapidraw"] as const;
+export type Theme = (typeof THEMES)[number];
 export const GREY_SURROUND = "#767676";
 export function validTheme(value: unknown): Theme {
-  return value === "light" || value === "grey" || value === "wisp" ? value : "dark";
+  return THEMES.find(theme => theme === value) ?? "dark";
 }

@@ -1,15 +1,17 @@
 import { MotionRegion } from "./InterfaceMotion";
 import { FolderSearch, Images } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { ReviewDialog } from "@/components/ingest/ReviewBar";
 import { Button } from "@/components/ui/button";
+import { useTheme } from "@/components/ThemeSettings";
 import { filmstripVisible, useStore } from "@/lib/store";
 import { useFaceScan } from "@/lib/faces";
 import { useRundown } from "@/lib/rundown";
 import { useWarmAhead } from "@/lib/warm";
 import { ExifPanel } from "./ExifPanel";
 import { FacePanel } from "./FacePanel";
-import { Filmstrip } from "./Filmstrip";
+import { Filmstrip, MIN_STRIP_HEIGHT } from "./Filmstrip";
 import { Grid } from "./Grid";
 import { Loupe } from "./Loupe";
 import { Rundown } from "./Rundown";
@@ -38,6 +40,32 @@ type PanelWidth = keyof typeof PANEL_LIMITS;
  */
 const held = (panel: PanelWidth, width: number) => `clamp(${PANEL_LIMITS[panel].min * 100}%, ${width}px, ${PANEL_LIMITS[panel].max * 100}%)`;
 
+const FRAMED_VIEWPORT = "(min-width: 1100px) and (min-height: 650px)";
+
+function useFramedWorkspace() {
+  const rapidraw = useTheme((s) => s.theme === "rapidraw");
+  const ref = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
+  const [height, setHeight] = useState(0);
+
+  useLayoutEffect(() => {
+    const workspace = ref.current;
+    if (!rapidraw || !workspace) return;
+    const media = matchMedia(FRAMED_VIEWPORT);
+    const updateViewport = () => setWide(media.matches);
+    updateViewport();
+    media.addEventListener("change", updateViewport);
+    const observer = new ResizeObserver(([entry]) => setHeight(entry.contentRect.height));
+    observer.observe(workspace);
+    return () => {
+      media.removeEventListener("change", updateViewport);
+      observer.disconnect();
+    };
+  }, [rapidraw]);
+
+  return { ref, framed: rapidraw && wide, height: rapidraw ? height : 0 };
+}
+
 /** The main workspace: toolbar, photo, filmstrip. */
 export function CullingView() {
   const viewMode = useStore((s) => s.viewMode);
@@ -49,50 +77,64 @@ export function CullingView() {
   const facePanelWidth = useStore((s) => s.facePanelWidth);
   const empty = useStore((s) => !s.loading && s.photos.length === 0);
   const rundown = useRundown((s) => s.open);
+  const workspace = useFramedWorkspace();
   useWarmAhead();
   useFaceScan();
 
+  const scene = viewMode === "scene" && !comparing;
+  const stripLimit = workspace.height
+    ? Math.max(MIN_STRIP_HEIGHT, Math.floor(workspace.height * (scene ? 0.22 : 0.30)))
+    : undefined;
+  const strip = !empty && (comparing || viewMode !== "grid") && (
+    <MotionRegion open={showFilmstrip} className="workspace-filmstrip">
+      <div className="border-t border-[var(--ui-line-333333)]">
+        {scene ? <SceneOverview maxHeight={stripLimit} /> : <Filmstrip maxHeight={stripLimit} />}
+      </div>
+    </MotionRegion>
+  );
+
   return (
-    <div className="flex size-full flex-col bg-canvas">
+    <div className="culling-workspace flex size-full flex-col bg-canvas">
       <ReviewDialog />
       <Toolbar />
       <AiAccelerationError />
-      <div className="flex min-h-0 flex-1">
-        {empty ? (
-          <EmptyFolder />
-        ) : viewMode === "grid" && !comparing ? (
-          <div className="min-w-0 flex-1">
-            <Grid />
-          </div>
-        ) : (
-          <>
-            {(
-              <MotionRegion open={showExif} width={held("exifPanelWidth", exifPanelWidth)}
-                className="h-full min-h-0 shrink-0 overflow-hidden bg-panel"
-              >
-                <ExifPanel />
-              </MotionRegion>
-            )}
-            {showExif && <PanelHandle panel="exifPanelWidth" direction={1} />}
-            <div className="min-w-0 flex-1 overflow-hidden">
-              {rundown ? <Rundown /> : comparing ? <ReferenceView /> : viewMode === "scene" ? <SceneView /> : <Loupe />}
+      <div ref={workspace.ref} className="workspace-body flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1">
+          {empty ? (
+            <EmptyFolder />
+          ) : viewMode === "grid" && !comparing ? (
+            <div className="min-w-0 flex-1">
+              <Grid />
             </div>
-            {showFaces && <PanelHandle panel="facePanelWidth" direction={-1} />}
-            {(
-              <MotionRegion open={showFaces} width={held("facePanelWidth", facePanelWidth)}
-                className="h-full min-h-0 shrink-0 overflow-hidden bg-panel"
-              >
-                <FacePanel />
-              </MotionRegion>
-            )}
-          </>
-        )}
+          ) : (
+            <>
+              {(
+                <MotionRegion open={showExif} width={held("exifPanelWidth", exifPanelWidth)}
+                  className="workspace-side h-full min-h-0 shrink-0 overflow-hidden bg-panel"
+                >
+                  <ExifPanel />
+                </MotionRegion>
+              )}
+              {showExif && <PanelHandle panel="exifPanelWidth" direction={1} />}
+              <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+                <div className="workspace-stage min-h-0 flex-1 overflow-hidden">
+                  {rundown ? <Rundown /> : comparing ? <ReferenceView /> : scene ? <SceneView maxStripHeight={stripLimit} /> : <Loupe />}
+                </div>
+                {workspace.framed && strip}
+              </div>
+              {showFaces && <PanelHandle panel="facePanelWidth" direction={-1} />}
+              {(
+                <MotionRegion open={showFaces} width={held("facePanelWidth", facePanelWidth)}
+                  className="workspace-side h-full min-h-0 shrink-0 overflow-hidden bg-panel"
+                >
+                  <FacePanel />
+                </MotionRegion>
+              )}
+            </>
+          )}
+        </div>
+        {!workspace.framed && strip}
       </div>
-      {(comparing || viewMode === "loupe" || viewMode === "scene") && !empty && (
-        <MotionRegion open={showFilmstrip}><div className="border-t border-[var(--ui-line-333333)]">
-          {viewMode === "scene" && !comparing ? <SceneOverview /> : <Filmstrip />}
-        </div></MotionRegion>
-      )}
     </div>
   );
 }
@@ -145,7 +187,7 @@ function PanelHandle({ panel, direction }: { panel: PanelWidth; direction: 1 | -
   // could be dragged; what is grabbed is a wider strip laid over it, seen
   // only when the pointer is on it.
   return (
-    <div role="separator" aria-orientation="vertical" onPointerDown={onPointerDown} className="group relative z-10 w-px shrink-0 cursor-col-resize bg-[var(--ui-surface-333333)]">
+    <div role="separator" aria-orientation="vertical" onPointerDown={onPointerDown} className="workspace-panel-handle group relative z-10 w-px shrink-0 cursor-col-resize bg-[var(--ui-surface-333333)]">
       <span className="absolute inset-y-0 -left-[2px] w-[5px] group-hover:bg-[#4d8cff]/60 group-active:bg-[#4d8cff]/60" />
     </div>
   );
