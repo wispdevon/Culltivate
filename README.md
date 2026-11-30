@@ -7,7 +7,7 @@
 <h1 align="center">Culltivate</h1>
 
 <p align="center">
-  <a href="docs/releases/0.8.0.md"><strong>Source version 0.8.0</strong></a>
+  <a href="docs/releases/0.8.1.md"><strong>Source version 0.8.1</strong></a>
 </p>
 
 <p align="center">
@@ -33,11 +33,11 @@ you request it.
 Culltivate is Wisp’s fork of [OpenCull by NatePhotos](https://github.com/NatePhotos/OpenCull).
 Preferences, saved reviews and caches carry over from earlier OpenCull installations.
 
-## What's new in 0.8.0 — Auto-label and Immich sync
+## What's new in 0.8.1 — Auto-label and Immich sync
 
 Advanced AI can colour-code a shoot and explain why it preferred one frame
 over another. The rundown at the end of the filmstrip shows how much of the
-folder you have viewed and rated. See the [0.8.0 release notes](docs/releases/0.8.0.md).
+folder you have viewed and rated. See the [0.8.1 release notes](docs/releases/0.8.1.md).
 
 ### Ship back to Immich
 

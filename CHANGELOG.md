@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.1 — RapidRAW and Ship fixes
+
+- Launch RapidRAW with the desktop’s original graphics settings to fix blank
+  previews caused by inherited Linux renderer overrides.
+- Show **Move or copy files** before **Open in editing program**.
+- Confirm the image count and destination before moving files from their
+  original folders.
+
 ## 0.8.0 — Auto-label and Immich sync
 
 ### Added
