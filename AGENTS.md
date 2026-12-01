@@ -14,7 +14,7 @@ Culltivate is Wisp's fork of OpenCull, an offline photo-culling desktop applicat
 
 ## Verification
 
-- `npm ci` installs the locked dependencies. Use Node 22.12+ (CI uses Node 22).
+- `npm ci` installs the locked dependencies. Use the Node 24 version pinned in `.nvmrc` for development and CI.
 - `npm run test:web` runs frontend tests; `npm run test:rust` runs Rust library tests; `npm test` runs both.
 - `npm run build` checks TypeScript and builds the frontend. There is no lint script: do not claim one passed.
 - For desktop changes, also run `npm run tauri build -- --debug --no-bundle` and relevant runtime checks. Linux requires GTK/WebKitGTK and the Tauri prerequisites; see the README and CI.

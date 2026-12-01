@@ -161,8 +161,8 @@ workflow. Turn off **Sync to Immich** to copy/move an imported album locally.
 ### Requirements
 
 - [Rust stable](https://rustup.rs)
-- Node.js 22.12+, 24, or 26+ and npm 11 or newer. Node 20, 23 and 25 are
-  unsupported. The repository pins Node 22.23.3 and npm 11.21.1.
+- Node.js 24.23.0 and npm 11.21.1 are the development and CI pins.
+  Node 22.12+, 24, or 26+ with npm 11 or newer can run the project.
 - [Tauri's platform prerequisites](https://v2.tauri.app/start/prerequisites/)
 - A fast JPEG library build: on macOS, install Xcode Command Line Tools and run
   `brew install jpeg-turbo pkgconf`; on Linux and Windows, install CMake and
