@@ -22,6 +22,15 @@ Culltivate is Wisp's fork of OpenCull, an offline photo-culling desktop applicat
 - Documentation-only work needs diff/link review, not an application rebuild.
 - PR descriptions explain the problem, resulting behavior, validation, platform limitations, and any prerequisites. Report blocked checks honestly.
 
+## Devlogs with Luna
+
+- This workflow is for the primary agent. Luna follows the observer profile and reports to the primary agent without delegating.
+- At the start of every implementation, investigation, or release task, delegate observation to the `luna` agent defined in [`.codex/agents/luna.toml`](.codex/agents/luna.toml). If the runner only supports generic subagents, spawn one named `luna` with the same instructions. Give Luna the task, starting revision, and any relevant public-safe context. Keep one observer for related work and send it the final diff or commit range and actual verification results before wrapping up.
+- Ask Luna to check the existing Devon Labs posts and draft an entry for each coherent, reader-relevant milestone. Group related changes in one story and skip duplicate coverage, routine maintenance, and documentation-only work without a reader-facing outcome. Require a working title, summary, date, proposed slug, article copy, public sources, and any verification gaps.
+- Review Luna’s copy against the final diff, test results, and release records. Distinguish work in development, tagged source, shipped binaries, and tested platforms. Use only public-safe evidence and synthetic or explicitly approved images. Keep private photos, identifying metadata, credentials, and local infrastructure details out of drafts and assets.
+- Put reviewed drafts in `~/Projects/devonlabs.space` using its `AGENTS.md` and `docs/devlogs.md`. Add the article to `app/devlogs/` and its metadata to `data/devlogs.ts`, then verify the index link, article route, and site checks. Keep the draft local until Wisp authorizes publication. When the site checkout is unavailable, save the finished copy under `~/.local/state/culltivate/devlogs/` as `YYYY-MM-DD-<slug>.md` and report its path.
+- Wait for Luna’s final handoff before closing the task. Report the draft path and verification, or the reason Luna found no new story. If delegation is unavailable, do the evidence review and draft yourself and disclose that Luna could not run.
+
 ## Product boundaries
 
 - Keep photos private: processing stays local; no remote font or media requests.
