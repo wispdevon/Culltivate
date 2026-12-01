@@ -3,6 +3,21 @@
 Active development continues directly on `dev`; `main` remains the release branch.
 No new feature branches are created unless explicitly requested.
 
+## Local feature branches closed on 2026-12-01
+
+Three local feature branches were archived as annotated tags on origin before
+their branch names were removed. The comparison tags preserve commits outside
+`dev`. Two stale worktree registrations were cleared after confirming that
+their directories no longer existed.
+
+| Former branch | Archived tip | Published archive tag |
+|---|---|---|
+| `feature/faster-event-culling` | `c4f8c4c1cf9c` | `archive/2026-12-01/feature/faster-event-culling` |
+| `feature/reference-comparison` | `85f326ccee19` | `archive/2026-12-01/feature/reference-comparison` |
+| `feature/reference-comparison-upstream` | `80f3c3c67428` | `archive/2026-12-01/feature/reference-comparison-upstream` |
+
+## October 2026 work branch archives
+
 On 2026-10-16, 63 work branches were preserved as annotated tags before their
 branch names were removed locally and from origin. Tags retain the complete
 history, including commits not merged into `dev`. Upstream refs were untouched.
